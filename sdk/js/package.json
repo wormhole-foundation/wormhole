@@ -63,7 +63,7 @@
   "dependencies": {
     "@certusone/wormhole-sdk-proto-web": "0.0.6",
     "@certusone/wormhole-sdk-wasm": "^0.0.1",
-    "@injectivelabs/sdk-ts": "^1.16.13",
+    "@injectivelabs/sdk-ts": "^1.17.2",
     "@project-serum/anchor": "^0.25.0",
     "@solana/spl-token": "^0.3.5",
     "@solana/web3.js": "^1.66.2",
@@ -71,7 +71,7 @@
     "@xpla/xpla.js": "^1.5.1",
     "algosdk": "^1.23.1",
     "aptos": "^1.22.1",
-    "axios": "^1.13.5",
+    "axios": "^1.21.0",
     "bech32": "^2.0.0",
     "binary-parser": "^2.2.1",
     "elliptic": "^6.5.4",
