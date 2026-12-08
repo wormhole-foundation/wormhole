@@ -59,6 +59,7 @@ datagram
 denoms
 devnet
 dgset
+Dilithium
 doclink
 doclinks
 Dogecoin
@@ -71,6 +72,8 @@ ETHRPC
 evmos
 evmtypes
 Finalizer
+FIPS
+FNDSA
 fogo
 Fogo
 fogoshim
@@ -145,6 +148,8 @@ Metaplex
 mezo
 Mezo
 mindshare
+MLDSA
+MLKEM
 mlock
 moby
 monad
@@ -221,6 +226,7 @@ seievm
 Sepolia
 serde
 setcap
+SLHDSA
 snaxchain
 SnaxChain
 solana
