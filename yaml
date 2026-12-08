@@ -1,0 +1,71 @@
+name: SQLite WAL Audit & Signed Attestation
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'telemetry_audit.db'
+      - 'verify_ledger_chain.py'
+      - 'audit_integrity_balance.py'
+
+permissions:
+  contents: read # Default GITHUB_TOKEN stays read-only
+
+jobs:
+  audit-and-attest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mint short-lived GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.LEDGER_APP_ID }}
+          private-key: ${{ secrets.LEDGER_APP_PRIVATE_KEY }}
+          repositories: independent-auditor-jurisdiction-
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Import GPG key for headless signing
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          git config --local user.name "jrb-ledger-auditor-bot[bot]"
+          git config --local user.email "jrb-ledger-auditor-bot[bot]@users.noreply.github.com"
+          git config --local user.signingkey 3AA5C34371567BD2
+          git config --local commit.gpgsign true
+          git config --local gpg.program "$(which gpg)"
+
+      - name: Run WAL checkpoint & integrity audit
+        run: |
+          python3 verify_ledger_chain.py
+          python3 audit_integrity_balance.py
+
+      - name: Sign report and commit attestation
+        env:
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASSPHRASE" \
+            --local-user 3AA5C34371567BD2 \
+            --armor --detach-sign integrity_balance_report.json
+
+          sha256sum telemetry_audit.db integrity_balance_report.json > SHA256SUMS
+
+          git add integrity_balance_report.json integrity_balance_report.json.asc SHA256SUMS
+          if ! git diff --cached --quiet; then
+            git -c gpg.program="$(which gpg)" commit -S -m "audit: signed WAL ledger attestation [skip ci]" \
+              --gpg-sign=3AA5C34371567BD2
+            git push origin HEAD:main
+          else
+            echo "No ledger changes to commit."
+          fi
