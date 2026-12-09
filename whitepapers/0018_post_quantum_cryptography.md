@@ -493,6 +493,48 @@ Instead, `SchemeMLDSA44` uses the empty context and puts the prefix into the sig
 
 secp256k1 VAA signatures stay unprefixed, so that a VAA v2's `SchemeSecp256k1` block remains exactly the VAA v1 signatures.
 
+### Direct on-chain Guardian attestation
+
+The Guardians only need to generate secp256k1 signatures as a portable way to attest to messages that can then be verified on any chain. It is possible, however, for the Guardians to directly submit transactions which attest a message. Every chain could then inherit the security of its native transaction verification.
+
+#### Changes required
+
+To remove the need for secp256k1 signatures on VAAs, while keeping on-chain integrator interfaces compatible, the following changes would be required:
+
+- A Guardian Set would instead need to be represented, per chain, by a list of accounts / callers on that chain. These are the permissioned accounts / callers who can attest to messages.
+- Guardian Set rotation would therefore be akin to an admin handoff, per chain. Instead of one universal Guardian Set, Guardian Sets would be per chain.
+- Verification state would be stored on-chain, per Guardian Set, per digest. For example, each Guardian's attestation transaction could flip a bit in a u256 bitmap corresponding to their index in the Guardian Set. Verification could then be performed for a message simply by checking the verification state.
+- Some additional method would be required to signal to the Guardians that attestations need to be posted to another chain and likely collect payment for the destination costs required. This could be done by relayers and may not be substantially different in complexity from the changes already required by this design.
+- Instead of signing and gossiping signatures, Guardians could then submit transactions directly to the destination chains.
+- Each Guardian could configure the signature scheme required by its accounts, per chain, as the chain allows.
+
+Other Guardian-signed messages, such as Accountant observations and heartbeats, would still require signatures and gossip.
+
+It may be possible to reclaim the storage cost of these verifications in a similar way to the Solana rent reclamation. Even though there exists an off-chain artifact of Guardians' attestation in a VAA today, it is already not permanently valid on-chain as it is no longer valid after the available signatures no longer represent a quorum of Guardians in the active set. Nevertheless, this mechanism may be slightly different than what integrators expect of VAA expiry today.
+
+#### Pros
+
+- Inter-Guardian or public Guardian communication (e.g. gossip) would no longer be required to reach VAA quorum.
+- Quorum would be visible publicly, on-chain, reducing the need for additional infrastructure.
+- Verification on each chain would inherit the transaction security of that chain or as opted by each Guardian. This allows for enforcing PQC as soon as a chain reasonably supports it.
+- Guardians could adopt a diversity of signature schemes or approval could be delegated to a contract requiring a blend of schemes, as chains allow.
+- Attestation is cheap compared to post-quantum verification. A quorum of small transactions that each flip a bit costs well under 1M gas in total on EVM, versus roughly 16M gas to verify a quorum of `SchemeMLDSA44` signatures, though the exact cost relies on the configuration of each guardian and the cost imposed by each chain.
+
+#### Cons
+
+- Guardians now need to manage hot wallets and balances for every chain and the Guardian node (or related software) needs to support the corresponding transaction submission.
+- The first caller will likely incur a higher cost to post their attestation. It's unclear whether this cost can be reclaimed, though as mentioned above it may be possible.
+- Security of each chain's integrations (and downstream impacts) now relies solely on the transaction verification of each chain and the Guardians' individual configuration choices there. This is not _entirely_ unlike how each chain's integrations are reliant on the signature verification implementation of each chain's Core.
+- Forging an attestation requires compromising a quorum of Guardians' accounts on that chain, so each chain is as secure as its best-configured superminority of Guardians. If that fails, it is equivalent to a signature verification bypass, and the chain's deployments may be unrecoverable.
+- Likewise, a chain may become bricked if a superminority of Guardians permanently loses the ability to submit transactions successfully, as the remaining Guardians cannot reach quorum, even to rotate the Guardian Set.
+- Today, one Guardian Set can be submitted to every chain. With this approach, chains are managed with completely independent Guardian Sets and nothing innately links them to the same entity.
+
+#### Conclusion
+
+Logistically, this is arguably more of a Wormhole v3 than it is a VAA v2, especially as there will be no portable, off-chain "Verifiable Action Approval" artifact anymore.
+
+It could maintain backwards compatibility on-chain for certain integrators in the same way as this design. In fact, it could be combined with this design as a verifier for a new scheme, initially accepted alongside secp256k1 and later replacing it.
+
 ## Security Considerations
 
 Signature verification is perhaps _the_ most security sensitive part of the Wormhole implementation. Changes should be made with extreme caution and well vetted.
