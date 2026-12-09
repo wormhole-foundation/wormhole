@@ -15,7 +15,7 @@ The Guardian signer is responsible for signing payloads, and can be configured t
 The Guardian signer is used to sign numerous messages within the Wormhole ecosystem:
 
 - Gossip Messages - Messages that are sent between Guardians, such as heartbeats, governor configs, governor status updates and observation requests.
-- On-Chain Observations - Events that occur on-chain that need to be attested to and delivered to different chains, bundled in VAAs (Version 1).
+- On-Chain Observations - Events that occur on-chain that need to be attested to and delivered to different chains, bundled in VAAs (Version 1, and Version 2 for [post-quantum signature schemes](./0018_post_quantum_cryptography.md)).
 - Guardian Identification - Wormchain account registration.
 - Accountant Observations - Sign observations relevant to token bridge and NTT.
 - Cross-Chain Query Responses - Attest to states on other chains.
@@ -30,6 +30,15 @@ The process for signing gossip messages are as follows:
 3. Compute a signature of the hash using `ethcrypto.Sign()`.
 
 On-chain observations are signed by performing a double-`keccak256` hashing operation on the observation and signing the result. The resulting data structure, which primarily contains information about the observation and the signature, is called a VAA (Verifiable Action Approval).
+
+### Post-quantum signature schemes
+
+Guardians also sign with post-quantum signature schemes (see [Post-Quantum Cryptography](./0018_post_quantum_cryptography.md)), initially ML-DSA-44 (`SchemeMLDSA44`). Every message is signed over a prefixed digest, `keccak256(prefix ‖ data)`, in FIPS 204 pure mode with the empty context string:
+
+- Gossip messages use the same digest as secp256k1: the message type's prefix followed by the payload.
+- On-chain observations use the VAA prefix followed by the 32-byte VAA digest, `keccak256(keccak256(body))`. secp256k1 keeps signing the VAA digest itself, without a prefix, so that VAA v1 signatures are unchanged.
+
+A Guardian's post-quantum keys MUST NOT sign anything that is not prefixed this way.
 
 ## Prefixes Used
 
@@ -51,6 +60,7 @@ devnet_query_request_0000000000000| // query request (devnet, not signed by guar
 query_response_0000000000000000000| // query response
 query_response_0000000000000000000| // query response
 signed_wormchain_address_00000000|  // wormchain register account as guardian
+vaa_digest_00000000000000000000000| // VAA digest (post-quantum schemes only)
 ```
 
 <!-- cspell:enable -->

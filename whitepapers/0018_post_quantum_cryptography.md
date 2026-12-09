@@ -76,17 +76,19 @@ Each chain keeps a verification policy in on-chain state, set by governance:
 
 Each set is a bitmap in which bit n corresponds to SchemeID n. The accepted schemes MUST never be empty, and every accepted scheme MUST be known to the chain and have keys in its current Guardian Set. A scheme is disabled on a chain by removing it from the accepted schemes (and therefore from the required schemes); governance may accept it again later. Initially, the accepted schemes are `SchemeSecp256k1` and the required schemes are empty, which matches today's behavior.
 
+A scheme is known to a chain if the chain verifies it natively (e.g. `SchemeSecp256k1`) or the policy names a verifier for it. The policy names exactly one verifier for each accepted scheme that the chain does not verify natively. A verifier is a chain-specific program that implements its runtime's standard interface: given a key commitment, the VAA signing digest and one signature, it reports whether the signature is valid. Core still checks Guardian indices, quorum, Guardian Set expiry and the policy. Verifiers SHOULD be immutable. Removing a scheme from the accepted schemes also removes its verifier, so accepting it again names a verifier again. Naming verifiers in the policy lets governance adopt a new scheme, fix a verifier or move to a cheaper one (e.g. a precompile) without upgrading Core.
+
 Core SHOULD also provide a way for an integrator to require additional schemes for the VAAs it verifies, beyond the chain's policy but never fewer, so that high-value integrations can require hybrid verification.
 
 #### Validity
 
-A VAA is valid only if blocks of known, accepted schemes satisfy the policy: every required scheme, and at least one accepted scheme, must reach quorum against the VAA's Guardian Set. Blocks of unknown or unaccepted schemes are never verified and never count. Every block MUST be well-formed; a malformed block of any scheme makes the VAA invalid.
+A VAA is valid only if blocks of known, accepted schemes satisfy the policy: every required scheme, and at least one accepted scheme, must reach quorum against the VAA's Guardian Set. Blocks of unknown or unaccepted schemes are never verified and never count. Every block MUST be well-formed; a malformed block of any scheme makes the VAA invalid. A signature of the wrong length for its scheme is invalid, and is found when its block is verified.
 
 #### Governance
 
 Governance VAAs MUST reach quorum in **every** accepted scheme. Adding a PQ scheme to the accepted schemes therefore also makes governance hybrid, with no separate activation step.
 
-The policy is changed only through the `SetVerificationPolicy` governance action, which sets one chain's complete policy (accepted and required schemes). A chain MUST reject a policy unless its accepted schemes are non-empty, its required schemes are a subset of its accepted schemes, and every accepted scheme is known to the chain and has keys in its current Guardian Set. Each policy is complete, so a chain applies only the newest policy it receives and never has to apply missed policies first. A policy whose index is not greater than the last applied one MUST be rejected, so policies cannot go backwards.
+The policy is changed only through the `SetVerificationPolicy` governance action, which sets one chain's complete policy (accepted schemes, required schemes and verifiers). A chain MUST reject a policy unless its accepted schemes are non-empty, its required schemes are a subset of its accepted schemes, every accepted scheme that the chain does not verify natively has exactly one verifier, every verifier is for such a scheme, and every accepted scheme has keys in its current Guardian Set. Each policy is complete, so a chain applies only the newest policy it receives and never has to apply missed policies first. A policy whose index is not greater than the last applied one MUST be rejected, so policies cannot go backwards.
 
 #### Integrator Interfaces
 
@@ -114,9 +116,9 @@ Until a Guardian holds verified keys for every PQ scheme of a new Guardian Set, 
 
 #### Signing
 
-For each observation, a Guardian signs the same digest as VAA v1, the double-keccak256 of the body, once per scheme, as each scheme defines (for `SchemeMLDSA44`, FIPS 204 pure mode with the context string `wormhole_vaa`). Initially every message is signed with `SchemeSecp256k1` and `SchemeMLDSA44`. Each scheme's signatures are computed independently, so a slower scheme does not delay the others. ML-DSA signing is randomized, so a Guardian's signature bytes for a message are not deterministic. TBD for future schemes: whether a scheme is signed for every message or only on request (e.g. SLH-DSA).
+For each observation, a Guardian signs the same digest as VAA v1, the double-keccak256 of the body, once per scheme, as each scheme defines. `SchemeSecp256k1` signs the digest itself, exactly as in VAA v1. `SchemeMLDSA44` signs `keccak256(prefix ‖ digest)` with the VAA prefix of the [Guardian Signer](./0009_guardian_signer.md) whitepaper, in FIPS 204 pure mode with the empty context string. Initially every message is signed with `SchemeSecp256k1` and `SchemeMLDSA44`. Each scheme's signatures are computed independently, so a slower scheme does not delay the others. ML-DSA signing is randomized, so a Guardian's signature bytes for a message are not deterministic. TBD for future schemes: whether a scheme is signed for every message or only on request (e.g. SLH-DSA).
 
-Internal gossip messages (heartbeats, governor configuration and status, observation requests, etc) and delegated guardian observations MUST be signed with both `SchemeSecp256k1` and `SchemeMLDSA44` for post-quantum protection. For `SchemeSecp256k1`, signing is unchanged: the signature is over `keccak256(prefix ‖ data)`, using the message type's prefix (see the [Guardian Signer](./0009_guardian_signer.md) whitepaper). For `SchemeMLDSA44`, the same digest is signed with the message type's prefix as the context string. Receivers verify the signature for every scheme in the current Guardian Set.
+Internal gossip messages (heartbeats, governor configuration and status, observation requests, etc) and delegated guardian observations MUST be signed with both `SchemeSecp256k1` and `SchemeMLDSA44` for post-quantum protection. For `SchemeSecp256k1`, signing is unchanged: the signature is over `keccak256(prefix ‖ data)`, using the message type's prefix (see the [Guardian Signer](./0009_guardian_signer.md) whitepaper). For `SchemeMLDSA44`, the same digest is signed in FIPS 204 pure mode with the empty context string. Every message a Guardian signs with `SchemeMLDSA44`, VAAs included, is therefore `keccak256(prefix ‖ data)` with a prefix from the Guardian Signer whitepaper, and a Guardian's ML-DSA key MUST NOT sign anything else. Receivers verify the signature for every scheme in the current Guardian Set.
 
 #### Observations
 
@@ -207,10 +209,12 @@ const (
     SchemeSecp256k1 SchemeID = 1
 
     // ML-DSA-44 per FIPS 204, pure mode (ML-DSA.Sign / ML-DSA.Verify, not
-    // HashML-DSA), over the 32-byte VAA signing digest
-    // keccak256(keccak256(body)), with context string ctx = "wormhole_vaa"
-    // (12 ASCII bytes). The message formatted for signing is therefore
-    //   M′ = 0x00 ‖ 0x0c ‖ "wormhole_vaa" ‖ digest
+    // HashML-DSA), with the empty context string, over the 32-byte message
+    //   M = keccak256("vaa_digest_00000000000000000000000|" ‖ digest)
+    // where digest = keccak256(keccak256(body)) is the VAA signing digest and
+    // the prefix is the VAA prefix of the Guardian Signer whitepaper. The
+    // message formatted for signing is therefore
+    //   M′ = 0x00 ‖ 0x00 ‖ M
     // Public key: 1,312 bytes (pkEncode). Signature: 2,420 bytes (sigEncode).
     // Commitment: keccak256(pk).
     SchemeMLDSA44 SchemeID = 2
@@ -226,9 +230,12 @@ SignatureBlock struct {
     SchemeID SchemeID
 
     // Length, in bytes, of the remainder of this block (LenSignatures and
-    // Signatures). Allows parsers to skip blocks of unknown schemes. For a
-    // known scheme, parsers MUST check that
-    // BlockLen == 1 + LenSignatures * (1 + SignatureLength(SchemeID)).
+    // Signatures). Allows parsers to skip blocks of unknown schemes. Parsers
+    // MUST check that either LenSignatures is 0 and BlockLen is 1, or
+    // BlockLen - 1 is a multiple of LenSignatures and each signature is at
+    // least one byte. A signature's length for its scheme is checked when it
+    // is verified: by Core for schemes it verifies natively, otherwise by the
+    // scheme's verifier.
     BlockLen uint32
 
     // Number of signatures included in this block.
@@ -318,6 +325,29 @@ SetVerificationPolicy struct {
     // (see Core: Governance).
     Accepted [32]byte // uint256 bitmap
     Required [32]byte // uint256 bitmap
+
+    // Number of verifiers
+    NumVerifiers uint8
+    // One verifier for each accepted scheme that this chain does not verify
+    // natively, and no others, in strictly ascending SchemeID order.
+    Verifiers []SchemeVerifier
+}
+
+// SchemeVerifier names the program that verifies one scheme on the target chain.
+SchemeVerifier struct {
+    SchemeID SchemeID
+    // Chain-specific address of a program implementing the runtime's
+    // standard verifier interface. SHOULD be immutable.
+    Verifier [32]byte
+}
+```
+
+On EVM, the standard verifier interface is:
+
+```solidity
+interface ISchemeVerifier {
+    /// True iff `signature` is valid for `digest` under the key with this commitment.
+    function verify(bytes32 commitment, bytes32 digest, bytes calldata signature) external view returns (bool);
 }
 ```
 
@@ -417,7 +447,7 @@ Initially ML-DSA-44 is the only PQ scheme. If it is disabled, governance falls b
 
 ### KMS support
 
-The guardian has support for AWS KMS, which as of this writing, only has support for `ML-DSA-44` of the three schemes that Solana plans to support. The guardian's KMS integration is currently secp256k1-only, so ML-DSA support is new code. Also, ML-DSA keys can't be imported into or exported from AWS KMS. `RAW` does not support a context string, but the `EXTERNAL_MU` message type [supports](https://aws.amazon.com/blogs/security/how-to-create-post-quantum-signatures-using-aws-kms-and-ml-dsa/) signing and verifying a non-empty context string.
+The guardian has support for AWS KMS, which as of this writing, only has support for `ML-DSA-44` of the three schemes that Solana plans to support. The guardian's KMS integration is currently secp256k1-only, so ML-DSA support is new code. Also, ML-DSA keys can't be imported into or exported from AWS KMS. `SchemeMLDSA44` uses the empty context string, which the `RAW` message type supports; a non-empty context string would need the [`EXTERNAL_MU`](https://aws.amazon.com/blogs/security/how-to-create-post-quantum-signatures-using-aws-kms-and-ml-dsa/) message type.
 
 ### Standards
 
@@ -431,7 +461,7 @@ As of December 2026
 
 Guardians and every on-chain verifier must agree on the exact variant.
 
-For example, for ML-DSA-44, EVM verification requires a precompile that accepts FIPS 204 pure-mode signatures with a context string; the [current EIP-8051 draft](https://github.com/ethereum/EIPs/blob/097e4a9c8648aab13c15b417dbddb2c68a1155f7/EIPS/eip-8051.md) (as of December 2026) does not.
+For example, for ML-DSA-44, EVM verification requires a precompile that accepts FIPS 204 pure-mode signatures; the [current EIP-8051 draft](https://github.com/ethereum/EIPs/blob/097e4a9c8648aab13c15b417dbddb2c68a1155f7/EIPS/eip-8051.md) (as of December 2026) does not, since it computes μ over the 32-byte message without pure mode's `0x00 ‖ len(ctx) ‖ ctx` formatting and with a 32-byte `tr`.
 
 ## Alternatives Considered
 
@@ -451,6 +481,18 @@ This would let anyone publish keys before the GuardianSetUpgradeV2 is submitted,
 
 It was not chosen because it adds a separate content-addressed store and a lookup to every verifier that needs full keys, and the delay of storing the keys afterwards is already covered by the previous set's expiry period.
 
+### FIPS 204 context strings
+
+ML-DSA supports domain separation natively: pure mode signs `M′ = 0x00 ‖ len(ctx) ‖ ctx ‖ M` for a context string `ctx` of up to 255 bytes. `SchemeMLDSA44` could have signed the VAA digest with a context such as `wormhole_vaa`, and gossip digests with each message type's prefix as the context.
+
+Instead, `SchemeMLDSA44` uses the empty context and puts the prefix into the signed digest, `keccak256(prefix ‖ data)`, as the [Guardian Signer](./0009_guardian_signer.md) whitepaper already does for secp256k1. Both give the same domain separation, but the prefix:
+
+- makes the message a scheme signs for each message type the same 32-byte digest, built the same way in every scheme, so signers take a digest and nothing scheme-specific
+- works with the AWS KMS `RAW` message type, which does not support a context string
+- lets chains deploy an existing empty-context verifier unmodified, along with the testing and proofs behind it
+
+secp256k1 VAA signatures stay unprefixed, so that a VAA v2's `SchemeSecp256k1` block remains exactly the VAA v1 signatures.
+
 ## Security Considerations
 
 Signature verification is perhaps _the_ most security sensitive part of the Wormhole implementation. Changes should be made with extreme caution and well vetted.
@@ -458,3 +500,7 @@ Signature verification is perhaps _the_ most security sensitive part of the Worm
 Governance VAAs must reach quorum in every accepted scheme. Once a PQ scheme is accepted, an ECDSA compromise alone cannot forge governance.
 
 Accepting a PQ scheme does not by itself protect ordinary VAAs: while `SchemeSecp256k1` is accepted on a chain and no PQ scheme is required, an ECDSA compromise can still forge VAAs there. Full protection requires requiring a PQ scheme or removing `SchemeSecp256k1` from the accepted schemes. This applies only to integrators that verify through the Core's policy-aware interfaces.
+
+Core trusts the verifiers named in its policy: a faulty or malicious verifier can accept forged signatures for its scheme. Choosing verifiers gives governance no power it lacks today, since governance can already upgrade Core, but each verifier warrants the same review as Core's own signature verification.
+
+A verifier that rejects valid signatures locks governance on its chain. Governance VAAs must reach quorum in every accepted scheme, so no governance VAA can pass there: not the `SetVerificationPolicy` that would replace the verifier, and not a Core upgrade. Each verifier MUST therefore be tested on its target chain before a policy names it, by verifying real signatures from the current Guardian Set's keys.
