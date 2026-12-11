@@ -73,8 +73,9 @@ Each chain keeps a verification policy in on-chain state, set by governance:
 
 - accepted schemes: a valid VAA MUST reach quorum in at least one of them
 - required schemes: a valid VAA MUST reach quorum in all of them, and they MUST be a subset of the accepted schemes
+- governance-required schemes: a valid governance VAA MUST also reach quorum in all of them, and they MUST be a subset of the accepted schemes
 
-Each set is a bitmap in which bit n corresponds to SchemeID n. The accepted schemes MUST never be empty, and every accepted scheme MUST be known to the chain and have keys in its current Guardian Set. A scheme is disabled on a chain by removing it from the accepted schemes (and therefore from the required schemes); governance may accept it again later. Initially, the accepted schemes are `SchemeSecp256k1` and the required schemes are empty, which matches today's behavior.
+Each set is a bitmap in which bit n corresponds to SchemeID n. The accepted schemes MUST never be empty, and every accepted scheme MUST be known to the chain and have keys in its current Guardian Set. A scheme is disabled on a chain by removing it from the accepted schemes (and therefore from the required and governance-required schemes); governance may accept it again later. Initially, the accepted and governance-required schemes are `SchemeSecp256k1` and the required schemes are empty, which matches today's behavior.
 
 A scheme is known to a chain if the chain verifies it natively (e.g. `SchemeSecp256k1`) or the policy names a verifier for it. The policy names exactly one verifier for each accepted scheme that the chain does not verify natively. A verifier is a chain-specific program that implements its runtime's standard interface: given a key commitment, the VAA signing digest and one signature, it reports whether the signature is valid. Core still checks Guardian indices, quorum, Guardian Set expiry and the policy. Verifiers SHOULD be immutable. Removing a scheme from the accepted schemes also removes its verifier, so accepting it again names a verifier again. Naming verifiers in the policy lets governance adopt a new scheme, fix a verifier or move to a cheaper one (e.g. a precompile) without upgrading Core.
 
@@ -86,9 +87,11 @@ A VAA is valid only if blocks of known, accepted schemes satisfy the policy: eve
 
 #### Governance
 
-Governance VAAs MUST reach quorum in **every** accepted scheme. Adding a PQ scheme to the accepted schemes therefore also makes governance hybrid, with no separate activation step.
+Governance VAAs MUST be valid and MUST also reach quorum in **every** governance-required scheme. Once a PQ scheme is governance-required, governance is hybrid.
 
-The policy is changed only through the `SetVerificationPolicy` governance action, which sets one chain's complete policy (accepted schemes, required schemes and verifiers). A chain MUST reject a policy unless its accepted schemes are non-empty, its required schemes are a subset of its accepted schemes, every accepted scheme that the chain does not verify natively has exactly one verifier, every verifier is for such a scheme, and every accepted scheme has keys in its current Guardian Set. Each policy is complete, so a chain applies only the newest policy it receives and never has to apply missed policies first. A policy whose index is not greater than the last applied one MUST be rejected, so policies cannot go backwards.
+The governance-required schemes are separate from the accepted schemes so that a scheme can be enabled before governance depends on it. Governance first accepts a new scheme, which exercises its verifier on each chain with real VAAs, and only then makes it governance-required. A verifier that rejects valid signatures for a scheme that is accepted but not governance-required cannot lock governance, since governance VAAs do not need that scheme, so a later `SetVerificationPolicy` can fix or remove it. Since governance VAAs must be valid, required schemes also apply to them, so a scheme SHOULD be governance-required before it is required: accept, then require for governance, then require.
+
+The policy is changed only through the `SetVerificationPolicy` governance action, which sets one chain's complete policy (accepted, required and governance-required schemes, and verifiers). A chain MUST reject a policy unless its accepted schemes are non-empty, its required and governance-required schemes are subsets of its accepted schemes, every accepted scheme that the chain does not verify natively has exactly one verifier, every verifier is for such a scheme, and every accepted scheme has keys in its current Guardian Set. Each policy is complete, so a chain applies only the newest policy it receives and never has to apply missed policies first. A policy whose index is not greater than the last applied one MUST be rejected, so policies cannot go backwards.
 
 #### Integrator Interfaces
 
@@ -321,10 +324,11 @@ SetVerificationPolicy struct {
     PolicyIndex uint64
 
     // Bit n corresponds to SchemeID n; bit 0 MUST be 0 in each.
-    // Accepted MUST be non-empty and Required MUST be a subset of Accepted
-    // (see Core: Governance).
-    Accepted [32]byte // uint256 bitmap
-    Required [32]byte // uint256 bitmap
+    // Accepted MUST be non-empty, and Required and GovernanceRequired MUST be
+    // subsets of Accepted (see Core: Governance).
+    Accepted           [32]byte // uint256 bitmap
+    Required           [32]byte // uint256 bitmap
+    GovernanceRequired [32]byte // uint256 bitmap
 
     // Number of verifiers
     NumVerifiers uint8
@@ -443,7 +447,7 @@ Disabling a compromised scheme requires Guardian governance - a `SetVerification
 
 ### Single PQ scheme
 
-Initially ML-DSA-44 is the only PQ scheme. If it is disabled, governance falls back to the remaining accepted schemes, i.e. secp256k1 alone. Adopting a second PQ scheme, at least for governance, removes this single point of failure.
+Initially ML-DSA-44 is the only PQ scheme. If it is disabled, governance falls back to the remaining governance-required schemes, i.e. secp256k1 alone. Adopting a second PQ scheme, at least for governance, removes this single point of failure.
 
 ### KMS support
 
@@ -539,10 +543,10 @@ It could maintain backwards compatibility on-chain for certain integrators in th
 
 Signature verification is perhaps _the_ most security sensitive part of the Wormhole implementation. Changes should be made with extreme caution and well vetted.
 
-Governance VAAs must reach quorum in every accepted scheme. Once a PQ scheme is accepted, an ECDSA compromise alone cannot forge governance.
+Governance VAAs must reach quorum in every governance-required scheme. Once a PQ scheme is governance-required, an ECDSA compromise alone cannot forge governance. Until then, including while a PQ scheme is accepted but not yet governance-required, an ECDSA compromise can still forge governance, so that window should be kept short.
 
 Accepting a PQ scheme does not by itself protect ordinary VAAs: while `SchemeSecp256k1` is accepted on a chain and no PQ scheme is required, an ECDSA compromise can still forge VAAs there. Full protection requires requiring a PQ scheme or removing `SchemeSecp256k1` from the accepted schemes. This applies only to integrators that verify through the Core's policy-aware interfaces.
 
 Core trusts the verifiers named in its policy: a faulty or malicious verifier can accept forged signatures for its scheme. Choosing verifiers gives governance no power it lacks today, since governance can already upgrade Core, but each verifier warrants the same review as Core's own signature verification.
 
-A verifier that rejects valid signatures locks governance on its chain. Governance VAAs must reach quorum in every accepted scheme, so no governance VAA can pass there: not the `SetVerificationPolicy` that would replace the verifier, and not a Core upgrade. Each verifier MUST therefore be tested on its target chain before a policy names it, by verifying real signatures from the current Guardian Set's keys.
+A verifier that rejects valid signatures locks governance on its chain once its scheme is governance-required or required. Governance VAAs must then reach quorum in that scheme, so no governance VAA can pass there: not the `SetVerificationPolicy` that would replace the verifier, and not a Core upgrade. Each verifier MUST therefore be tested on its target chain, by verifying real signatures from the current Guardian Set's keys, before its scheme is governance-required or required. Accepting the scheme first, without requiring it, allows this test with real VAAs, and a verifier that fails it can still be replaced.
