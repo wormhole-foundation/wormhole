@@ -7,7 +7,7 @@ github.com/certusone/wormhole/node/cmd 0.0
 github.com/certusone/wormhole/node/cmd/ccq 15.5
 github.com/certusone/wormhole/node/cmd/debug 0.0
 github.com/certusone/wormhole/node/cmd/guardiand 22.2
-github.com/certusone/wormhole/node/cmd/spy 31.4
+github.com/certusone/wormhole/node/cmd/spy 31.9
 github.com/certusone/wormhole/node/cmd/txverifier 0.0
 github.com/certusone/wormhole/node/hack/accountant 0.0
 github.com/certusone/wormhole/node/hack/evm_test 0.0
@@ -27,7 +27,7 @@ github.com/certusone/wormhole/node/pkg/altpub 87.4
 github.com/certusone/wormhole/node/pkg/common 63.6
 github.com/certusone/wormhole/node/pkg/db 76.6
 github.com/certusone/wormhole/node/pkg/devnet 41.2
-github.com/certusone/wormhole/node/pkg/governor 49.6
+github.com/certusone/wormhole/node/pkg/governor 54.7
 github.com/certusone/wormhole/node/pkg/guardiansigner 42.3
 github.com/certusone/wormhole/node/pkg/gwrelayer 31.9
 github.com/certusone/wormhole/node/pkg/manager 29.3
@@ -44,15 +44,15 @@ github.com/certusone/wormhole/node/pkg/proto/prometheus/v1 0.0
 github.com/certusone/wormhole/node/pkg/proto/publicrpc/v1 0.0
 github.com/certusone/wormhole/node/pkg/proto/spy/v1 0.0
 github.com/certusone/wormhole/node/pkg/publicrpc 12.4
-github.com/certusone/wormhole/node/pkg/query 70.0
+github.com/certusone/wormhole/node/pkg/query 70.2
 github.com/certusone/wormhole/node/pkg/random 0.0
 github.com/certusone/wormhole/node/pkg/readiness 0.0
-github.com/certusone/wormhole/node/pkg/suiclient 76.6
+github.com/certusone/wormhole/node/pkg/suiclient 77.1
 github.com/certusone/wormhole/node/pkg/supervisor 0.0
 github.com/certusone/wormhole/node/pkg/telemetry 15.8
 github.com/certusone/wormhole/node/pkg/telemetry/prom_remote_write 86.4
 github.com/certusone/wormhole/node/pkg/testutils 0.0
-github.com/certusone/wormhole/node/pkg/txverifier 55.1
+github.com/certusone/wormhole/node/pkg/txverifier 77.5
 github.com/certusone/wormhole/node/pkg/version 0.0
 github.com/certusone/wormhole/node/pkg/watchers/algorand 31.0
 github.com/certusone/wormhole/node/pkg/watchers/aptos 55.6
@@ -75,4 +75,4 @@ github.com/certusone/wormhole/node/pkg/watchers/xrpl 73.0
 github.com/certusone/wormhole/node/pkg/watchers/xrpl/currencycodec 100.0
 github.com/certusone/wormhole/node/pkg/wormconn 0.0
 github.com/wormhole-foundation/wormhole/sdk 70.2
-github.com/wormhole-foundation/wormhole/sdk/vaa 66.6
+github.com/wormhole-foundation/wormhole/sdk/vaa 66.4
