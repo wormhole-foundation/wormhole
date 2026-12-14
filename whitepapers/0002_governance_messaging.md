@@ -77,3 +77,5 @@ GuardianSetUpgrade struct {
     NewGuardianSet []Guardian
 }
 ```
+
+Once a post-quantum scheme is accepted on a chain, that chain rejects `GuardianSetUpgrade`, and Guardian Sets are upgraded with `GuardianSetUpgradeV2` (action 6). See [Post-Quantum Cryptography](./0018_post_quantum_cryptography.md), which also defines `SetVerificationPolicy` (action 7).
