@@ -321,6 +321,12 @@ SetVerificationPolicy struct {
     // MUST be greater than the PolicyIndex of the last policy applied on this
     // chain. Gaps are allowed: unlike GuardianSetIndex, it need not increase
     // by exactly 1, and a chain may skip directly to the latest policy.
+    // Since each policy is complete, a chain never needs a policy it missed
+    // (e.g. while offline), and requiring every index would block later
+    // policies behind one that can no longer be applied or should not be
+    // (e.g. one whose verifier was compromised), unless governance reissued
+    // a replacement under the same index. Gaps also let governance use the
+    // same, latest index for every chain it updates.
     PolicyIndex uint64
 
     // Bit n corresponds to SchemeID n; bit 0 MUST be 0 in each.
