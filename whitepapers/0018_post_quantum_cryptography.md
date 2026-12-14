@@ -65,7 +65,7 @@ Verifiers obtain full public keys either from on-chain storage or from the calle
 
 #### Key Publication
 
-The canonical chain (currently Ethereum) MUST provide a permissionless way to publish a Guardian's full public key for a given Guardian Set index, scheme, and Guardian index. A key is accepted only if it matches that set's commitment, so keys are published after the corresponding `GuardianSetUpgradeV2` has been applied on the canonical chain. Published keys are the source used by Guardians. Schemes whose commitment is the key itself need no publication. Other chains MAY store full keys the same way where their verifiers need them.
+The canonical chain (currently Ethereum) MUST provide a permissionless way to publish a Guardian's full public key for a given Guardian Set index, scheme, and Guardian index. A key is accepted only if it matches that set's commitment, so keys are published after the corresponding `GuardianSetUpgradeV2` has been applied on the canonical chain. Published keys are the source used by Guardians. Schemes whose commitment is the key itself need no publication. Other chains MAY store full keys the same way where their verifiers need them. Since Guardians verify the full keys before signing a `GuardianSetUpgradeV2`, the ceremony that produces it SHOULD also prepare their publication, so that keys are published as soon as the upgrade is applied on the canonical chain (e.g. in the same transaction).
 
 #### Verification Policy
 
@@ -75,7 +75,7 @@ Each chain keeps a verification policy in on-chain state, set by governance:
 - required schemes: a valid VAA MUST reach quorum in all of them, and they MUST be a subset of the accepted schemes
 - governance-required schemes: a valid governance VAA MUST also reach quorum in all of them, and they MUST be a subset of the accepted schemes
 
-Each set is a bitmap in which bit n corresponds to SchemeID n. The accepted schemes MUST never be empty, and every accepted scheme MUST be known to the chain and have keys in its current Guardian Set. A scheme is disabled on a chain by removing it from the accepted schemes (and therefore from the required and governance-required schemes); governance may accept it again later. Initially, the accepted and governance-required schemes are `SchemeSecp256k1` and the required schemes are empty, which matches today's behavior.
+Each set is a bitmap in which bit n corresponds to SchemeID n. The accepted schemes MUST never be empty, and every accepted scheme MUST be known to the chain and have keys in its current Guardian Set. A scheme is disabled on a chain by removing it from the accepted schemes (and therefore from the required and governance-required schemes); governance may accept it again later. Initially, the accepted, required and governance-required schemes are all `SchemeSecp256k1`, which matches today's behavior.
 
 A scheme is known to a chain if the chain verifies it natively (e.g. `SchemeSecp256k1`) or the policy names a verifier for it. The policy names exactly one verifier for each accepted scheme that the chain does not verify natively. A verifier is a chain-specific program that implements its runtime's standard interface: given a key commitment, the VAA signing digest and one signature, it reports whether the signature is valid. Core still checks Guardian indices, quorum, Guardian Set expiry and the policy. Verifiers SHOULD be immutable. Removing a scheme from the accepted schemes also removes its verifier, so accepting it again names a verifier again. Naming verifiers in the policy lets governance adopt a new scheme, fix a verifier or move to a cheaper one (e.g. a precompile) without upgrading Core.
 
@@ -436,10 +436,9 @@ Response:
 
 ### Core Bootstrapping
 
-A new Core bridge deployment starts with the initial guardian set of the single original guardian and replays every guardian set upgrade governance VAA up to the current set. The initial governance VAA that will register PQ keys, along with the upgrade governance to support PQ verification, is itself signed with ECDSA. Pre-existing deployments should include the requisite upgrade and land this governance before a credible threat. For new chains, this bootstrapping must be performed before integrators rely on it - anyone can submit guardian set upgrades (e.g. `submitNewGuardianSet` on EVM) and eventually that one initial key will be broken so options are:
+A new Core deployment starts with the initial Guardian Set of the single original Guardian and replays every Guardian Set upgrade governance VAA up to the current set, as today. The keys of early Guardian Sets are secp256k1 and will eventually be broken, and anyone can submit governance to a new deployment (e.g. `submitNewGuardianSet` on EVM), so an attacker holding such a key could hijack the deployment before the replay completes. The validation already required of new deployments covers this: after the last upgrade is replayed, the deployment's Guardian Set and other governance-controlled state (e.g. its implementation) MUST match the expected values. A deployment MUST NOT go live until the Guardian Set expiry period (e.g. 24 hours on EVM) has passed since the last upgrade was replayed, since until then every previous Guardian Set, including the original, can still sign VAAs it accepts.
 
-- Initialize new deployments as done previously and verify that the guardian set has been properly updated to the current set and not hijacked in the interim before going live. This validation is already required of new deployments anyway.
-- Initialize new deployments with the current guardian set, including the PQ key commitments, instead of replaying from set 0. This requires Core changes and still requires validation akin to the above.
+Pre-existing deployments should include the requisite upgrade and land the governance that registers PQ keys, which is itself signed with ECDSA, before a credible threat.
 
 ### Incident Response Time and Hybrid Verification
 
@@ -483,7 +482,7 @@ Instead of publishing every full public key in a guardian set on-chain _after_ t
 
 This would let anyone publish keys before the GuardianSetUpgradeV2 is submitted, so each scheme would be usable as soon as the new set takes effect. Guardians would not need to keep producing VAAs with the previous set while keys are published. Submissions would also be simpler (no set index, scheme or Guardian index), and a key reused across sets would only be stored once.
 
-It was not chosen because it adds a separate content-addressed store and a lookup to every verifier that needs full keys, and the delay of storing the keys afterwards is already covered by the previous set's expiry period.
+It was not chosen because it adds a separate content-addressed store and a lookup to every verifier that needs full keys, and the delay of storing the keys afterwards is short when their publication is prepared alongside the upgrade, and covered by the previous set's expiry period.
 
 ### FIPS 204 context strings
 
