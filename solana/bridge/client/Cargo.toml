@@ -17,5 +17,5 @@ solana-program = "=1.10.31"
 solana-sdk = "=1.10.31"
 solana-cli-config = "=1.10.31"
 solana-clap-utils = "=1.10.31"
-solitaire = { path = "../../solitaire/program" }
-wormhole-bridge-solana = { path = "../program", features = ["client"] }
+solitaire = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f" }
+wormhole-bridge-solana = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f", features = ["client"] }

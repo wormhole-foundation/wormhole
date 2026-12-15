@@ -2682,6 +2682,7 @@ dependencies = [
 [[package]]
 name = "rocksalt"
 version = "0.1.0"
+source = "git+https://github.com/wormhole-foundation/wormhole?rev=6c77a63b2cbc16b645f5a4398df3299392755b1f#6c77a63b2cbc16b645f5a4398df3299392755b1f"
 dependencies = [
  "byteorder",
  "proc-macro2 1.0.37",
@@ -3922,6 +3923,7 @@ dependencies = [
 [[package]]
 name = "solitaire"
 version = "0.1.0"
+source = "git+https://github.com/wormhole-foundation/wormhole?rev=6c77a63b2cbc16b645f5a4398df3299392755b1f#6c77a63b2cbc16b645f5a4398df3299392755b1f"
 dependencies = [
  "borsh",
  "byteorder",
@@ -4913,22 +4915,15 @@ dependencies = [
 [[package]]
 name = "wormhole-bridge-solana"
 version = "0.1.0"
+source = "git+https://github.com/wormhole-foundation/wormhole?rev=6c77a63b2cbc16b645f5a4398df3299392755b1f#6c77a63b2cbc16b645f5a4398df3299392755b1f"
 dependencies = [
  "borsh",
  "byteorder",
- "getrandom 0.2.6",
- "hex",
- "hex-literal",
- "libsecp256k1",
  "primitive-types",
- "rand 0.7.3",
  "serde",
  "sha3 0.9.1",
  "solana-program",
- "solana-program-test",
- "solana-sdk",
  "solitaire",
- "wasm-bindgen",
 ]
 
 [[package]]

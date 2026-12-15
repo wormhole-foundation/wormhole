@@ -121,7 +121,7 @@ jobs:
       - name: Get solana version
         id: solana
         run: |
-          SOLANA_VERSION="$(awk '/solana-program =/ { print substr($3, 3, length($3)-3) }' solana/bridge/program/Cargo.toml)"
+          SOLANA_VERSION="$(awk '/solana-program =/ { print substr($3, 3, length($3)-3) }' solana/bridge/client/Cargo.toml)"
           echo "::set-output name=version::${SOLANA_VERSION}"
 
       - name: Cache rust toolchain
@@ -194,13 +194,16 @@ jobs:
           mkdir -p "${BPF_OUT_DIR}"
           cp external/mpl_token_metadata.so "${BPF_OUT_DIR}"
 
+          CORE_BRIDGE_MANIFEST="$(cargo metadata --format-version 1 --locked | grep -o '"manifest_path":"[^"]*/solana/bridge/program/Cargo.toml"' | sort -u | cut -d'"' -f4)"
+          [ -n "${CORE_BRIDGE_MANIFEST}" ]
+
           BPF_PACKAGES=(
-            bridge/program/Cargo.toml
+            "${CORE_BRIDGE_MANIFEST}"
             modules/token_bridge/program/Cargo.toml
             modules/nft_bridge/program/Cargo.toml
           )
           for p in "${BPF_PACKAGES[@]}"; do
-            cargo build-bpf --manifest-path "${p}"
+            cargo build-bpf --manifest-path "${p}" --bpf-out-dir "${BPF_OUT_DIR}"
           done
 
           cargo test --workspace --features "nft-bridge/instructions token-bridge/instructions wormhole-bridge-solana/instructions"
