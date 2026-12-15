@@ -21,8 +21,8 @@ byteorder = "1.4.3"
 primitive-types = { version = "0.9.0", default-features = false }
 sha3 = "0.9.1"
 solana-program = "=1.10.31"
-wormhole-bridge-solana = { path = "../program", features = ["no-entrypoint"] }
-solitaire = { path = "../../solitaire/program" }
+wormhole-bridge-solana = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f", features = ["no-entrypoint"] }
+solitaire = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f" }
 
 [dev-dependencies]
 hex = "*"

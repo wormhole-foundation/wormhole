@@ -19,8 +19,8 @@ default = []
 [dependencies]
 borsh = "=0.9.3"
 byteorder = "1.4.3"
-rocksalt = { path = "../solitaire/rocksalt" }
-solitaire = { path = "../solitaire/program" }
+rocksalt = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f" }
+solitaire = { git = "https://github.com/wormhole-foundation/wormhole", rev = "6c77a63b2cbc16b645f5a4398df3299392755b1f" }
 sha3 = "0.9.1"
 solana-program = "*"
 spl-token = { version = "=3.3.0", features = ["no-entrypoint"] }

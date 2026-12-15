@@ -2,14 +2,11 @@
 members = [
     "bridge/client",
     "bridge/cpi_poster",
-    "bridge/program",
     "bridge/program_stub",
     "migration",
     "modules/nft_bridge/program",
     "modules/token_bridge/client",
     "modules/token_bridge/program",
-    "solitaire/program",
-    "solitaire/rocksalt",
 ]
 exclude = [
     "modules/token_bridge/token_metadata_parser",

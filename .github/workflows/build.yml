@@ -121,7 +121,7 @@ jobs:
       - name: Get solana version
         id: solana
         run: |
-          SOLANA_VERSION="$(awk '/solana-program =/ { print substr($3, 3, length($3)-3) }' solana/bridge/program/Cargo.toml)"
+          SOLANA_VERSION="$(awk '/solana-program =/ { print substr($3, 3, length($3)-3) }' solana/bridge/client/Cargo.toml)"
           echo "::set-output name=version::${SOLANA_VERSION}"
 
       - name: Cache rust toolchain
@@ -194,13 +194,16 @@ jobs:
           mkdir -p "${BPF_OUT_DIR}"
           cp external/mpl_token_metadata.so "${BPF_OUT_DIR}"
 
+          CORE_BRIDGE_MANIFEST="$(cargo metadata --format-version 1 --locked | grep -o '"manifest_path":"[^"]*/solana/bridge/program/Cargo.toml"' | sort -u | cut -d'"' -f4)"
+          [ -n "${CORE_BRIDGE_MANIFEST}" ]
+
           BPF_PACKAGES=(
-            bridge/program/Cargo.toml
+            "${CORE_BRIDGE_MANIFEST}"
             modules/token_bridge/program/Cargo.toml
             modules/nft_bridge/program/Cargo.toml
           )
           for p in "${BPF_PACKAGES[@]}"; do
-            cargo build-bpf --manifest-path "${p}"
+            cargo build-bpf --manifest-path "${p}" --bpf-out-dir "${BPF_OUT_DIR}"
           done
 
           cargo test --workspace --features "nft-bridge/instructions token-bridge/instructions wormhole-bridge-solana/instructions"
@@ -493,6 +496,34 @@ jobs:
 
       - name: Run unit tests
         run: cargo test ${{ matrix.manifest.args }} ${{ matrix.manifest.test_args }} --manifest-path ${{ matrix.manifest.path }}
+
+  svm-core-sbpf-v3:
+    runs-on: ubuntu-latest
+    env:
+      AGAVE_VERSION: v4.4.0
+      AGAVE_RELEASE_SHA256: 3363f4728fe786ac7036e342a20df928aa2e3e43f807fbdce67814840538c574
+      RUSTUP_TOOLCHAIN: "1.99.1"
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install Agave build tools
+        run: |
+          curl -sSfL -o "${RUNNER_TEMP}/agave.tar.bz2" "https://github.com/anza-xyz/agave/releases/download/${AGAVE_VERSION}/solana-release-x86_64-unknown-linux-gnu.tar.bz2"
+          echo "${AGAVE_RELEASE_SHA256}  ${RUNNER_TEMP}/agave.tar.bz2" | sha256sum --check
+          tar -xjf "${RUNNER_TEMP}/agave.tar.bz2" -C "${RUNNER_TEMP}"
+          echo "${RUNNER_TEMP}/solana-release/bin" >> "${GITHUB_PATH}"
+
+      - name: Install rust toolchain
+        run: rustup toolchain install 1.99.1 --profile minimal
+
+      - name: Build the core for SBPF v3
+        env:
+          BRIDGE_ADDRESS: worm2ZoG2kUd4vFXhvjh93UUH596ayRfgQ2MgjNMTth
+          CHAIN_ID: "1"
+          EMITTER_ADDRESS: "11111111111111111111111111111115"
+        run: cargo-build-sbf --tools-version v1.57 --arch v3 --manifest-path svm/wormhole-core-program/bridge/Cargo.toml -- --locked
 
   docker:
     runs-on: ubuntu-latest

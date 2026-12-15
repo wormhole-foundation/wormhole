@@ -1,0 +1,4 @@
+# Same compiler date as platform-tools v1.57; the core needs nightly const-generic features.
+[toolchain]
+channel = "nightly-2026-08-17"
+components = ["clippy", "rustc", "rustfmt"]
