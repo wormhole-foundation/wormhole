@@ -184,6 +184,12 @@ macro_rules! pack_type_impl {
 
                 Ok(acc)
             }
+
+            fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
+                let mut account_data = Vec::new();
+                reader.read_to_end(&mut account_data)?;
+                Self::deserialize(&mut account_data.as_slice())
+            }
         }
 
         impl BorshSerialize for $name {

@@ -16,9 +16,11 @@ no-entrypoint = []
 trace = []
 
 [dependencies]
-borsh = "=0.9.3"
-byteorder = "1.4.3"
-rocksalt = { path = "../../solitaire/rocksalt" }
-
-sha3 = "0.9.1"
-solana-program = "=1.10.31"
+borsh = { version = "=1.9.0", features = ["derive"] }
+byteorder = "=1.5.1"
+rocksalt = { path = "../rocksalt" }
+sha3 = "=0.10.9"
+bincode = "=1.3.3"
+serde = { version = "=1.0.230", features = ["derive"] }
+solana-program = "=6.0.0"
+solana-system-interface = { version = "=3.3.0", features = ["bincode"] }

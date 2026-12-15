@@ -1,4 +1,3 @@
-use borsh::BorshSerialize;
 use solana_program::{
     instruction::{
         AccountMeta,
@@ -72,17 +71,16 @@ pub fn initialize(
             AccountMeta::new(payer, true),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::Initialize,
             InitializeData {
                 initial_guardians: initial_guardians.to_vec(),
                 fee,
                 guardian_set_expiration_time,
             },
-        )
-            .try_to_vec()?,
+        ))?,
     })
 }
 
@@ -115,17 +113,16 @@ pub fn post_message(
             AccountMeta::new(fee_collector, false),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::PostMessage,
             PostMessageData {
                 nonce,
                 payload,
                 consistency_level: commitment,
             },
-        )
-            .try_to_vec()?,
+        ))?,
     })
 }
 
@@ -158,17 +155,16 @@ pub fn post_message_unreliable(
             AccountMeta::new(fee_collector, false),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::PostMessageUnreliable,
             PostMessageData {
                 nonce,
                 payload,
                 consistency_level: commitment,
             },
-        )
-            .try_to_vec()?,
+        ))?,
     })
 }
 
@@ -195,10 +191,10 @@ pub fn verify_signatures(
             AccountMeta::new(signature_set, true),
             AccountMeta::new_readonly(sysvar::instructions::id(), false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (crate::instruction::Instruction::VerifySignatures, data).try_to_vec()?,
+        data: borsh::to_vec(&(crate::instruction::Instruction::VerifySignatures, data))?,
     })
 }
 
@@ -234,11 +230,10 @@ pub fn post_vaa(
             AccountMeta::new(payer, true),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (crate::instruction::Instruction::PostVAA, vaa)
-            .try_to_vec()
+        data: borsh::to_vec(&(crate::instruction::Instruction::PostVAA, vaa))
             .unwrap(),
     }
 }
@@ -266,7 +261,7 @@ pub fn upgrade_contract(
 
     let (program_data, _) = Pubkey::find_program_address(
         &[program_id.as_ref()],
-        &solana_program::bpf_loader_upgradeable::id(),
+        &solana_sdk_ids::bpf_loader_upgradeable::id(),
     );
 
     Instruction {
@@ -284,15 +279,14 @@ pub fn upgrade_contract(
             AccountMeta::new(program_id, false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
-            AccountMeta::new_readonly(solana_program::bpf_loader_upgradeable::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::bpf_loader_upgradeable::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::UpgradeContract,
             UpgradeContractData {},
-        )
-            .try_to_vec()
+        ))
             .unwrap(),
     }
 }
@@ -336,14 +330,13 @@ pub fn upgrade_guardian_set(
             AccountMeta::new(claim, false),
             AccountMeta::new(guardian_set_old, false),
             AccountMeta::new(guardian_set_new, false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::UpgradeGuardianSet,
             UpgradeGuardianSetData {},
-        )
-            .try_to_vec()
+        ))
             .unwrap(),
     }
 }
@@ -373,11 +366,10 @@ pub fn set_fees(
             AccountMeta::new(bridge, false),
             AccountMeta::new_readonly(message, false),
             AccountMeta::new(claim, false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (crate::instruction::Instruction::SetFees, SetFeesData {})
-            .try_to_vec()
+        data: borsh::to_vec(&(crate::instruction::Instruction::SetFees, SetFeesData {}))
             .unwrap(),
     }
 }
@@ -413,14 +405,13 @@ pub fn transfer_fees(
             AccountMeta::new(fee_collector, false),
             AccountMeta::new(recipient, false),
             AccountMeta::new_readonly(sysvar::rent::id(), false),
-            AccountMeta::new_readonly(solana_program::system_program::id(), false),
+            AccountMeta::new_readonly(solana_sdk_ids::system_program::id(), false),
         ],
 
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::TransferFees,
             TransferFeesData {},
-        )
-            .try_to_vec()
+        ))
             .unwrap(),
     }
 }
@@ -441,11 +432,10 @@ pub fn close_posted_message(program_id: Pubkey, message: Pubkey) -> Instruction 
             AccountMeta::new_readonly(event_authority, false),
             AccountMeta::new_readonly(program_id, false),
         ],
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::ClosePostedMessage,
             ClosePostedMessageData {},
-        )
-            .try_to_vec()
+        ))
             .unwrap(),
     }
 }
@@ -475,11 +465,10 @@ pub fn close_signature_set_and_posted_vaa(
             AccountMeta::new(fee_collector, false),
             AccountMeta::new_readonly(sysvar::clock::id(), false),
         ],
-        data: (
+        data: borsh::to_vec(&(
             crate::instruction::Instruction::CloseSignatureSetAndPostedVAA,
             CloseSignatureSetAndPostedVAAData {},
-        )
-            .try_to_vec()
+        ))
             .unwrap(),
     }
 }

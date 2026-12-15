@@ -173,7 +173,7 @@ impl<T: BorshSerialize + Owned + Default, const IS_INITIALIZED: AccountState> Ac
     for Data<'_, T, IS_INITIALIZED>
 {
     fn size(&self) -> usize {
-        self.1.try_to_vec().unwrap().len()
+        borsh::to_vec(&self.1).unwrap().len()
     }
 }
 

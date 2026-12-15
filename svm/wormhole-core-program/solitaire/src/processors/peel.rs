@@ -5,10 +5,7 @@
 //! the peel trait, which defines a set of types that recursively construct the desired type.
 
 use borsh::BorshDeserialize;
-use solana_program::{
-    pubkey::Pubkey,
-    sysvar::Sysvar as SolanaSysvar,
-};
+use solana_program::pubkey::Pubkey;
 
 use crate::{
     processors::seeded::{
@@ -17,6 +14,7 @@ use crate::{
     },
     trace,
     types::*,
+    SolanaSysvar,
     Context,
     Result,
     SolitaireError,

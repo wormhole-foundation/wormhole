@@ -171,9 +171,9 @@ pub fn close_signature_set_and_posted_vaa(
             .checked_add(vaa_lamports)
             .ok_or(MathOverflow)?;
         **accs.posted_vaa.lamports.borrow_mut() = 0;
-        accs.posted_vaa.realloc(0, false)?;
+        accs.posted_vaa.resize(0)?;
         accs.posted_vaa
-            .assign(&solana_program::system_program::id());
+            .assign(&solana_sdk_ids::system_program::id());
     } else {
         // 5b. PostedVAA is NOT initialised: check guardian set is expired.
         // Verify the guardian set derivation matches the signature set's index.
@@ -197,9 +197,9 @@ pub fn close_signature_set_and_posted_vaa(
         .checked_add(sig_lamports)
         .ok_or(MathOverflow)?;
     **accs.signature_set.lamports.borrow_mut() = 0;
-    accs.signature_set.realloc(0, false)?;
+    accs.signature_set.resize(0)?;
     accs.signature_set
-        .assign(&solana_program::system_program::id());
+        .assign(&solana_sdk_ids::system_program::id());
 
     // 7. Update bridge.last_lamports to prevent fee waiver.
     accs.bridge.last_lamports = accs.fee_collector.lamports();

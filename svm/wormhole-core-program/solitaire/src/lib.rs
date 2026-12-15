@@ -1,5 +1,5 @@
 #![allow(incomplete_features)]
-#![feature(adt_const_params)]
+#![feature(adt_const_params, unsized_const_params)]
 
 pub use rocksalt::*;
 
@@ -12,8 +12,9 @@ pub use rocksalt::*;
 use solana_program::{
     account_info::AccountInfo,
     pubkey::Pubkey,
+    program_error::ProgramError,
     rent::Rent,
-    sysvar::Sysvar as SolanaSysvar,
+    sysvar::SysvarId,
 };
 
 use std::slice::Iter;
@@ -22,6 +23,18 @@ pub use borsh::{
     BorshDeserialize,
     BorshSerialize,
 };
+
+/// Sysvar read from its account, as `solana_program::sysvar::Sysvar::from_account_info` did before 3.0.
+pub trait SolanaSysvar: SysvarId + serde::de::DeserializeOwned {
+    fn from_account_info(account_info: &AccountInfo) -> std::result::Result<Self, ProgramError> {
+        if !Self::check_id(account_info.key) {
+            return Err(ProgramError::InvalidArgument);
+        }
+        bincode::deserialize(&account_info.data.borrow()).map_err(|_| ProgramError::InvalidArgument)
+    }
+}
+
+impl<Var: SysvarId + serde::de::DeserializeOwned> SolanaSysvar for Var {}
 
 // Expose all submodules for consumption.
 pub mod error;
@@ -89,7 +102,7 @@ impl CreationLamports {
             // Solana's test framework, it will fail in unit tests. In those environments one can use
             // the following:
             // `CreationLamports::Amount(Rent::default().minimum_balance(size))`
-            CreationLamports::Exempt => Ok(Rent::get()?.minimum_balance(size)),
+            CreationLamports::Exempt => Ok(<Rent as solana_program::sysvar::Sysvar>::get()?.minimum_balance(size)),
             CreationLamports::Amount(v) => Ok(v),
         }
     }

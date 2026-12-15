@@ -51,6 +51,12 @@ impl BorshSerialize for PostedVAAData {
 }
 
 impl BorshDeserialize for PostedVAAData {
+    fn deserialize_reader<R: std::io::Read>(reader: &mut R) -> std::io::Result<Self> {
+        let mut account_data = Vec::new();
+        reader.read_to_end(&mut account_data)?;
+        Self::deserialize(&mut account_data.as_slice())
+    }
+
     fn deserialize(buf: &mut &[u8]) -> std::io::Result<Self> {
         if buf.len() < 3 {
             return Err(Error::new(InvalidData, "Not enough bytes"));

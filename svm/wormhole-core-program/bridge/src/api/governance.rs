@@ -100,7 +100,7 @@ pub fn upgrade_contract(
     verify_governance(&accs.vaa)?;
     claim::consume(ctx, accs.payer.key, &mut accs.claim, &accs.vaa)?;
 
-    let upgrade_ix = solana_program::bpf_loader_upgradeable::upgrade(
+    let upgrade_ix = solana_loader_v3_interface::instruction::upgrade(
         ctx.program_id,
         &accs.vaa.new_contract,
         accs.upgrade_authority.key,
@@ -274,7 +274,7 @@ pub fn transfer_fees(
 
     accs.bridge.last_lamports = new_balance;
     // Transfer fees
-    let transfer_ix = solana_program::system_instruction::transfer(
+    let transfer_ix = solana_system_interface::instruction::transfer(
         accs.fee_collector.key,
         accs.recipient.key,
         accs.vaa.amount.as_u64(),

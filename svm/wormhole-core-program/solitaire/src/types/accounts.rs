@@ -12,9 +12,8 @@ use solana_program::{
         invoke_signed,
     },
     pubkey::Pubkey,
-    system_instruction,
-    sysvar::Sysvar as SolanaSysvar,
 };
+use solana_system_interface::instruction as system_instruction;
 use std::ops::{
     Deref,
     DerefMut,
@@ -22,6 +21,7 @@ use std::ops::{
 
 use crate::{
     processors::seeded::Owned,
+    SolanaSysvar,
     CreationLamports,
     Derive,
     ExecutionContext,
@@ -47,7 +47,7 @@ pub type Info<'r> = AccountInfo<'r>;
 /// and owner.
 /// * A [`MaybeInitialized`] account can be in either state. The instruction can
 /// then query the state of the account and decide on a next step based on it.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Eq, PartialEq, std::marker::ConstParamTy)]
 pub enum AccountState {
     Initialized,
     Uninitialized,
@@ -153,7 +153,7 @@ impl<const SEED: &'static str, T: BorshSerialize + Owned + Default>
         lamports: CreationLamports,
     ) -> Result<()> {
         // Get serialized struct size
-        let size = self.0.try_to_vec().unwrap().len();
+        let size = borsh::to_vec(&self.0.1).unwrap().len();
         let (_, bump_seed) = Pubkey::find_program_address(&[SEED.as_bytes()][..], ctx.program_id);
         create_account(
             ctx,

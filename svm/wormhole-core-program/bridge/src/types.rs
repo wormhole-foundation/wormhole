@@ -72,7 +72,7 @@ where
         }
 
         Ok(GovernancePayloadUpgrade {
-            new_contract: Pubkey::new(&addr[..]),
+            new_contract: Pubkey::new_from_array(addr),
         })
     }
 }

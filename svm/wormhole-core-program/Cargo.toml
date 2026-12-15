@@ -1,0 +1,3 @@
+[workspace]
+members = ["bridge", "rocksalt", "solitaire"]
+resolver = "2"

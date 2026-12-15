@@ -87,7 +87,7 @@ pub fn initialize(
         accs.payer.key,
         Exempt,
         0,
-        &solana_program::system_program::id(),
+        &solana_sdk_ids::system_program::id(),
     )?;
     accs.bridge.last_lamports = accs.fee_collector.lamports();
 

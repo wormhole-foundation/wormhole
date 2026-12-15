@@ -1,4 +1,4 @@
-#![feature(adt_const_params)]
+#![feature(adt_const_params, unsized_const_params)]
 #![allow(non_upper_case_globals)]
 #![allow(incomplete_features)]
 
@@ -162,14 +162,6 @@ mod solana_env_tests {
 
 #[cfg(feature = "instructions")]
 pub mod instructions;
-
-#[cfg(feature = "wasm")]
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-extern crate wasm_bindgen;
-
-#[cfg(feature = "wasm")]
-#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-pub mod wasm;
 
 pub mod accounts;
 

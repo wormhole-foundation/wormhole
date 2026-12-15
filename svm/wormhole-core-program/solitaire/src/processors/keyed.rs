@@ -1,4 +1,4 @@
-use solana_program::sysvar::Sysvar as SolanaSysvar;
+use crate::SolanaSysvar;
 
 use crate::{
     processors::seeded::Owned,

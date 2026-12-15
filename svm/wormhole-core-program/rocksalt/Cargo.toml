@@ -13,9 +13,6 @@ no-entrypoint = []
 default = []
 
 [dependencies]
-byteorder = "1.4.3"
-proc-macro2 = "1.0"
-quote = "1.0"
-sha3 = "0.9.1"
-solana-program = "=1.10.31"
-syn = "1.0"
+proc-macro2 = "=1.0.107"
+quote = "=1.0.47"
+syn = { version = "=1.0.109", features = ["full"] }
