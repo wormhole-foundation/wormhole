@@ -215,9 +215,9 @@ func (w *Watcher) Run(ctx context.Context) error {
 
 	w.logger.Info("Starting watcher",
 		zap.String("watcher_name", "ibc"),
-		zap.String("wsUrl", w.wsUrl),
-		zap.String("lcdUrl", w.lcdUrl),
-		zap.String("blockHeightUrl", w.blockHeightUrl),
+		zap.String("wsUrl", common.RedactURL(w.wsUrl)),
+		zap.String("lcdUrl", common.RedactURL(w.lcdUrl)),
+		zap.String("blockHeightUrl", common.RedactURL(w.blockHeightUrl)),
 		zap.String("contractAddress", w.contractAddress),
 	)
 
@@ -230,9 +230,9 @@ func (w *Watcher) Run(ctx context.Context) error {
 	blockHeightUrl = blockHeightUrl + "/abci_info"
 
 	w.logger.Info("creating watcher",
-		zap.String("wsUrl", w.wsUrl),
-		zap.String("lcdUrl", w.lcdUrl),
-		zap.String("blockHeightUrl", blockHeightUrl),
+		zap.String("wsUrl", common.RedactURL(w.wsUrl)),
+		zap.String("lcdUrl", common.RedactURL(w.lcdUrl)),
+		zap.String("blockHeightUrl", common.RedactURL(blockHeightUrl)),
 		zap.String("contract", w.contractAddress),
 		zap.String("features", GetFeatures()),
 	)

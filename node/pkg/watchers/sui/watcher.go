@@ -293,7 +293,7 @@ func (e *Watcher) Run(ctx context.Context) error {
 
 	logger.Info("Starting watcher",
 		zap.String("watcher_name", "sui"),
-		zap.String("suiRPC", e.suiRPC),
+		zap.String("suiRPC", common.RedactURL(e.suiRPC)),
 		zap.String("suiMoveEventType", e.suiMoveEventType),
 		zap.Bool("unsafeDevMode", e.unsafeDevMode),
 	)
