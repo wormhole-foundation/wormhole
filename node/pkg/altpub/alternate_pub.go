@@ -353,7 +353,7 @@ func (ap *AlternatePublisher) Run(ctx context.Context) error {
 	ap.startHttpWorkers(ctx, client, errC)
 
 	for _, ep := range ap.endpoints {
-		ap.logger.Info("Enabling endpoint", zap.String("endpoint", ep.label), zap.String("url", ep.baseUrl), zap.Stringer("delay", ep.delay), zap.Stringer("enabledChains", ep.enabledChains))
+		ap.logger.Info("Enabling endpoint", zap.String("endpoint", ep.label), zap.String("url", common.RedactURL(ep.baseUrl)), zap.Stringer("delay", ep.delay), zap.Stringer("enabledChains", ep.enabledChains))
 		if ep.delay != 0 {
 			worker := &BatchWorker{ap, ep}
 			common.RunWithScissors(ctx, errC, fmt.Sprintf("alt_pub_batcher_%s", ep.label), worker.batchWorker)

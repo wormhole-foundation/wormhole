@@ -38,7 +38,7 @@ func (acct *Accountant) watcher(ctx context.Context, isNTT bool) error {
 	}
 	errC := make(chan error)
 
-	acct.logger.Info(fmt.Sprintf("acctwatch: creating %s watcher", tag), zap.String("url", acct.wsUrl), zap.String("contract", contract))
+	acct.logger.Info(fmt.Sprintf("acctwatch: creating %s watcher", tag), zap.String("url", common.RedactURL(acct.wsUrl)), zap.String("contract", contract))
 	tmConn, err := tmHttp.New(acct.wsUrl, "/websocket")
 	if err != nil {
 		connectionErrors.Inc()

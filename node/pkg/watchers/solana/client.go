@@ -398,7 +398,7 @@ func NewSolanaWatcher(
 }
 
 func (s *SolanaWatcher) setupSubscription(ctx context.Context, logger *zap.Logger) (*websocket.Conn, error) {
-	logger.Info(fmt.Sprintf("%s watcher connecting to WS node ", s.chainID.String()), zap.String("url", s.wsUrl))
+	logger.Info(fmt.Sprintf("%s watcher connecting to WS node ", s.chainID.String()), zap.String("url", common.RedactURL(s.wsUrl)))
 
 	ws, resp, err := websocket.Dial(ctx, s.wsUrl, nil)
 	if resp != nil && resp.Body != nil {
@@ -493,8 +493,8 @@ func (s *SolanaWatcher) Run(ctx context.Context) error {
 
 	logger.Info("Starting watcher",
 		zap.String("watcher_name", s.chainID.String()),
-		zap.String("rpcUrl", s.rpcUrl),
-		zap.String("wsUrl", s.wsUrl),
+		zap.String("rpcUrl", common.RedactURL(s.rpcUrl)),
+		zap.String("wsUrl", common.RedactURL(s.wsUrl)),
 		zap.String("contract", contractAddr),
 		zap.String("rawContract", s.rawContract),
 		zap.String("shimContract", s.shimContractStr),

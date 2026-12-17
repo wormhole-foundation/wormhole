@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/blendle/zapdriver"
+	"github.com/certusone/wormhole/node/pkg/common"
 	"go.uber.org/zap"
 	"go.uber.org/zap/buffer"
 	"go.uber.org/zap/zapcore"
@@ -46,6 +47,12 @@ func (enc *guardianTelemetryEncoder) EncodeEntry(entry zapcore.Entry, fields []z
 			// early return because this is a private entry and it should not go to telemetry
 			return buf, nil
 		}
+	}
+
+	// Endpoint URLs can carry API keys in their path, query or userinfo, and HTTP and websocket clients
+	// include the request URL in their errors. Reduce every URL to its scheme and host before it leaves the node.
+	if bytes.Contains(bufCopy, []byte("://")) {
+		bufCopy = []byte(common.RedactURLs(string(bufCopy)))
 	}
 
 	// Write raw message to telemetry logger

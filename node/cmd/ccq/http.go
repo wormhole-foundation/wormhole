@@ -83,7 +83,7 @@ func (s *httpServer) handleQuery(w http.ResponseWriter, r *http.Request) {
 	// Make sure the user is authorized before we go any farther.
 	permEntry, exists := s.permissions.GetUserEntry(apiKey)
 	if !exists {
-		s.logger.Error("invalid api key", zap.String("apiKey", apiKey))
+		s.logger.Error("invalid api key")
 		http.Error(w, "invalid api key", http.StatusForbidden)
 		invalidQueryRequestReceived.WithLabelValues("invalid_api_key").Inc()
 		return

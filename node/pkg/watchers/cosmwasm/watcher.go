@@ -158,13 +158,13 @@ func (e *Watcher) Run(ctx context.Context) error {
 
 	logger.Info("Starting watcher",
 		zap.String("watcher_name", "cosmwasm"),
-		zap.String("urlWS", e.urlWS),
-		zap.String("urlLCD", e.urlLCD),
+		zap.String("urlWS", common.RedactURL(e.urlWS)),
+		zap.String("urlLCD", common.RedactURL(e.urlLCD)),
 		zap.String("contract", e.contract),
 		zap.String("chainID", e.chainID.String()),
 	)
 
-	logger.Info("connecting to websocket", zap.String("network", e.networkName), zap.String("url", e.urlWS))
+	logger.Info("connecting to websocket", zap.String("network", e.networkName), zap.String("url", common.RedactURL(e.urlWS)))
 
 	//nolint:bodyclose // The close is down below. The linter misses it.
 	c, _, err := websocket.Dial(ctx, e.urlWS, nil)
