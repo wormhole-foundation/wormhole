@@ -74,9 +74,13 @@ func (s *SuiTransferVerifier) GetEventType() string {
 }
 
 // extractBridgeRequestsFromEvents iterates through all events, and tries to identify `WormholeMessage` events emitted by the token bridge.
-// These events are parsed and collected in a `MsgIdToRequestOutOfBridge` object, mapping message IDs to requests out of the bridge. This
-// function does not return errors, as any issues encountered during processing of individual events result in those events being skipped.
-func (s *SuiTransferVerifier) extractBridgeRequestsFromEvents(events []suiclient.SuiEvent, logger *zap.Logger) MsgIdToRequestOutOfBridge {
+// These events are parsed and collected in a `MsgIdToRequestOutOfBridge` object, mapping message IDs to requests out of the bridge. Issues
+// encountered during processing of individual events result in those events being skipped.
+//
+// The only error returned is an `InvariantError` for two token transfer events that share a message ID. A working Core Bridge cannot emit
+// such a pair, and the requests are keyed by message ID, so keeping either event would let the other borrow its verdict: the watcher
+// asks about a message by ID alone. The whole transaction is failed instead, as the EVM verifier does for a duplicate message ID.
+func (s *SuiTransferVerifier) extractBridgeRequestsFromEvents(events []suiclient.SuiEvent, logger *zap.Logger) (MsgIdToRequestOutOfBridge, error) {
 	requests := make(MsgIdToRequestOutOfBridge)
 
 	for _, event := range events {
@@ -140,6 +144,11 @@ func (s *SuiTransferVerifier) extractBridgeRequestsFromEvents(events []suiclient
 			zap.String("amount", hdr.Amount.String()),
 		)
 
+		if _, exists := requests[msgIDStr]; exists {
+			logger.Error("Duplicate message ID in the transaction's WormholeMessage events", zap.String("msgID", msgIDStr))
+			return nil, &InvariantError{Msg: INVARIANT_DUPLICATE_MSG_ID}
+		}
+
 		requests[msgIDStr] = &RequestOutOfBridge{
 			AssetKey:       assetKey,
 			Amount:         hdr.Amount,
@@ -148,7 +157,7 @@ func (s *SuiTransferVerifier) extractBridgeRequestsFromEvents(events []suiclient
 		}
 	}
 
-	return requests
+	return requests, nil
 }
 
 // extractTransfersIntoBridgeFromObjectChanges iterates through all object changes, and tries to identify token transfers into the bridge.
@@ -312,7 +321,12 @@ func (s *SuiTransferVerifier) processDigestInternal(ctx context.Context, digest 
 	}
 
 	// Extract bridge requests from events
-	bridgeOutRequests := s.extractBridgeRequestsFromEvents(txn.Events, logger)
+	bridgeOutRequests, err := s.extractBridgeRequestsFromEvents(txn.Events, logger)
+
+	if err != nil {
+		// The only error is an invariant violation, which the caller reports as a failed verification.
+		return false, err
+	}
 
 	if len(bridgeOutRequests) == 0 {
 		logger.Error("No relevant events found in transaction block", zap.String("txDigest", digest))

@@ -12,6 +12,7 @@ import (
 	mystenbcs "github.com/blockvisionhq/sui-go-sdk/mystenbcs"
 	"github.com/certusone/wormhole/node/pkg/suiclient"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/wormhole-foundation/wormhole/sdk/vaa"
 	"go.uber.org/zap"
 )
@@ -289,6 +290,8 @@ func TestProcessEvents(t *testing.T) {
 		events         []suiclient.SuiEvent
 		expectedResult map[string]*big.Int
 		expectedCount  int
+		// Set when the events must be refused for sharing a message ID.
+		expectDuplicate bool
 	}{
 		{
 			name:           "TestNoEvents",
@@ -359,11 +362,50 @@ func TestProcessEvents(t *testing.T) {
 			expectedResult: map[string]*big.Int{},
 			expectedCount:  0,
 		},
+		{
+			// Two transfers with the same sender and sequence. Keeping either one would let the
+			// other borrow its verdict, so the whole set is refused.
+			name: "TestDuplicateMessageID",
+			events: []suiclient.SuiEvent{
+				makeWormholeEvent(suiEventType, suiTokenBridgeEmitter, generatePayload(1, big.NewInt(200000000000), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 11),
+				makeWormholeEvent(suiEventType, suiTokenBridgeEmitter, generatePayload(1, big.NewInt(1), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 11),
+			},
+			expectDuplicate: true,
+		},
+		{
+			// Identical events are refused too: the check is on the message ID, not the contents.
+			name: "TestDuplicateMessageIDIdenticalEvents",
+			events: []suiclient.SuiEvent{
+				makeWormholeEvent(suiEventType, suiTokenBridgeEmitter, generatePayload(1, big.NewInt(100), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 12),
+				makeWormholeEvent(suiEventType, suiTokenBridgeEmitter, generatePayload(1, big.NewInt(100), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 12),
+			},
+			expectDuplicate: true,
+		},
+		{
+			// A sequence shared with an event that is skipped (here, another emitter's) is not a
+			// duplicate: only token bridge transfers are keyed by message ID.
+			name: "TestSameSequenceFromAnotherEmitterIsNotADuplicate",
+			events: []suiclient.SuiEvent{
+				makeWormholeEvent(suiEventType, suiTokenBridgeEmitter, generatePayload(1, big.NewInt(100), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 13),
+				makeWormholeEvent(suiEventType, arbitraryEmitter, generatePayload(1, big.NewInt(100), EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), 13),
+			},
+			expectedCount: 1,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			requests := suiTxVerifier.extractBridgeRequestsFromEvents(tt.events, logger)
+			requests, err := suiTxVerifier.extractBridgeRequestsFromEvents(tt.events, logger)
+
+			if tt.expectDuplicate {
+				var invariantError *InvariantError
+				require.ErrorAs(t, err, &invariantError)
+				assert.Equal(t, INVARIANT_DUPLICATE_MSG_ID, invariantError.Msg)
+				assert.Nil(t, requests)
+				return
+			}
+
+			assert.NoError(t, err)
 			assert.Equal(t, tt.expectedCount, len(requests))
 		})
 	}
@@ -973,6 +1015,84 @@ func TestProcessDigestPublic(t *testing.T) {
 	ok, err = build("100000", "100000", big.NewInt(100000)).ProcessDigest(ctx, "HASH", "", logger)
 	assert.NoError(t, err)
 	assert.False(t, ok)
+}
+
+// TestProcessDigestDuplicateMessageIDFailsVerification covers a Core Bridge that emits two token
+// transfer events with the same message ID in one transaction: a transfer nothing was deposited
+// for, and a small one that a real deposit covers. The requests are keyed by message ID, so the
+// second event used to replace the first, and the first was then reported as valid on the
+// strength of the second's deposit. Every such transaction must fail verification, whichever
+// event comes first and whichever message is asked about.
+func TestProcessDigestDuplicateMessageIDFailsVerification(t *testing.T) {
+	wrappedObjectType := "0x2::dynamic_field::Field<0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::token_registry::Key<0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN>, 0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d::wrapped_asset::WrappedAsset<0x5d4b302506645c37ff133b98c4b50a5ae14841659738d6d733d59d0d217a93bf::coin::COIN>>"
+	// EthereumUsdcAddress as comma-separated bytes.
+	usdcAddress := "0,0,0,0,0,0,0,0,0,0,0,0,160,184,105,145,198,33,139,54,193,209,157,74,46,158,176,206,54,6,235,72"
+	objectId := "0x831c45a8d512c9cf46e7a8a947f7cbbb5e0a59829aa72450ff26fb1873fd0e94"
+	logger := zap.NewNop()
+	ctx := context.TODO()
+
+	unbacked := big.NewInt(200000000000)
+	backed := big.NewInt(1)
+
+	// Every transaction burns exactly one unit of wrapped Ethereum USDC.
+	build := func(events func(v *SuiTransferVerifier) []suiclient.SuiEvent) *SuiTransferVerifier {
+		change := ObjectChange{ObjectType: wrappedObjectType, Version: "6565", PreviousVersion: "4040", ObjectId: objectId}
+		result := ResultTestCase{tokenChain: "2", tokenAddress: usdcAddress, wrapped: true, newBalance: "999999", oldBalance: "1000000", decimals: 6}
+		mock := newMockSuiClient()
+		v := newTestSuiTransferVerifier(mock)
+		mock.transaction = suiclient.SuiTransaction{
+			Events:        events(v),
+			ObjectChanges: toSuiObjectChanges([]ObjectChange{change}),
+		}
+		mock.registerObject(change, result)
+		return v
+	}
+	transfer := func(v *SuiTransferVerifier, amount *big.Int, sequence uint64) suiclient.SuiEvent {
+		return makeWormholeEvent(v.suiEventType, v.suiTokenBridgeEmitter, generatePayload(1, amount, EthereumUsdcAddress, uint16(vaa.ChainIDEthereum)), sequence)
+	}
+	msgID := func(v *SuiTransferVerifier, sequence uint64) string {
+		return fmt.Sprintf("%d/%s/%d", vaa.ChainIDSui, strings.TrimPrefix(v.suiTokenBridgeEmitter, "0x"), sequence)
+	}
+
+	// Control: the one-unit burn on its own is valid, so the failures below are caused by the
+	// duplicate and not by the test setup.
+	v := build(func(v *SuiTransferVerifier) []suiclient.SuiEvent {
+		return []suiclient.SuiEvent{transfer(v, backed, 1)}
+	})
+	ok, err := v.ProcessDigest(ctx, "HASH", msgID(v, 1), logger)
+	assert.NoError(t, err)
+	assert.True(t, ok)
+
+	orders := map[string]func(v *SuiTransferVerifier) []suiclient.SuiEvent{
+		"unbacked first": func(v *SuiTransferVerifier) []suiclient.SuiEvent {
+			return []suiclient.SuiEvent{transfer(v, unbacked, 1), transfer(v, backed, 1)}
+		},
+		"backed first": func(v *SuiTransferVerifier) []suiclient.SuiEvent {
+			return []suiclient.SuiEvent{transfer(v, backed, 1), transfer(v, unbacked, 1)}
+		},
+	}
+
+	for name, events := range orders {
+		t.Run(name, func(t *testing.T) {
+			v := build(events)
+
+			// The watcher's call: one message, by ID. The duplicate is an invariant violation,
+			// which ProcessDigest reports as (false, nil).
+			ok, err := v.ProcessDigest(ctx, "HASH", msgID(v, 1), logger)
+			assert.NoError(t, err)
+			assert.False(t, ok)
+
+			// The standalone tool's call: the whole transaction.
+			ok, err = v.ProcessDigest(ctx, "HASH", "", logger)
+			assert.NoError(t, err)
+			assert.False(t, ok)
+
+			_, err = v.processDigestInternal(ctx, "HASH", msgID(v, 1), logger)
+			var invariantError *InvariantError
+			require.ErrorAs(t, err, &invariantError)
+			assert.Equal(t, INVARIANT_DUPLICATE_MSG_ID, invariantError.Msg)
+		})
+	}
 }
 
 // TestProcessDigestNoRelevantEventsFailsClosed verifies that a transaction whose events yield
