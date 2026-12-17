@@ -237,7 +237,7 @@ func parseConfig(byteValue []byte, env common.Environment) (PermissionsMap, erro
 
 		apiKey := strings.ToLower(user.APIKey)
 		if _, exists := ret[apiKey]; exists {
-			return nil, fmt.Errorf(`API key "%s" is a duplicate`, apiKey)
+			return nil, fmt.Errorf(`API key of UserName "%s" is a duplicate`, user.UserName)
 		}
 
 		if user.AllowAnything {

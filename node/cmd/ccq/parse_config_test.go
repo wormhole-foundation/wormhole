@@ -138,7 +138,7 @@ func TestParseConfigDuplicateApiKey(t *testing.T) {
 
 	_, err := parseConfig([]byte(str), common.MainNet)
 	require.Error(t, err)
-	assert.Equal(t, `API key "my_secret_key" is a duplicate`, err.Error())
+	assert.Equal(t, `API key of UserName "Test User 2" is a duplicate`, err.Error())
 }
 
 func TestParseConfigUnsupportedCallType(t *testing.T) {

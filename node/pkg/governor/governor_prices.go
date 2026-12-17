@@ -9,6 +9,7 @@ package governor
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"math/rand"
@@ -45,7 +46,7 @@ func (gov *ChainGovernor) initCoinGecko(ctx context.Context, run bool) error {
 	// Create the set of queries, breaking the IDs into the appropriate size chunks.
 	gov.coinGeckoQueries = createCoinGeckoQueries(ids, tokensPerCoinGeckoQuery, gov.coinGeckoApiKey)
 	for queryIdx, query := range gov.coinGeckoQueries {
-		gov.logger.Info("coingecko query: ", zap.Int("queryIdx", queryIdx), zap.String("query", query))
+		gov.logger.Info("coingecko query: ", zap.Int("queryIdx", queryIdx), zap.String("query", redactCoinGeckoQuery(query)))
 	}
 
 	if len(gov.coinGeckoQueries) == 0 {
@@ -113,6 +114,21 @@ func createCoinGeckoQuery(ids string, coinGeckoApiKey string) string {
 	return query
 }
 
+// redactCoinGeckoQuery returns query with the value of the pro API key parameter replaced, so that the query can be logged.
+func redactCoinGeckoQuery(query string) string {
+	u, err := url.Parse(query)
+	if err != nil {
+		return common.RedactURL(query)
+	}
+	params := u.Query()
+	if !params.Has("x_cg_pro_api_key") {
+		return query
+	}
+	params.Set("x_cg_pro_api_key", "REDACTED")
+	u.RawQuery = params.Encode()
+	return u.String()
+}
+
 // priceQuery is the entry point for the routine that periodically queries CoinGecko for prices.
 func (gov *ChainGovernor) priceQuery(ctx context.Context) error {
 	// Do a query immediately, then once each interval.
@@ -169,7 +185,7 @@ func (gov *ChainGovernor) queryCoinGecko(ctx context.Context) error {
 		query = query + "&" + params.Encode()
 		thisResult, err := gov.queryCoinGeckoChunk(query)
 		if err != nil {
-			gov.logger.Error("CoinGecko query failed", zap.Error(err), zap.Int("queryIdx", queryIdx), zap.String("query", query))
+			gov.logger.Error("CoinGecko query failed", zap.Error(err), zap.Int("queryIdx", queryIdx), zap.String("query", redactCoinGeckoQuery(query)))
 			gov.revertAllPrices()
 			return err
 		}
@@ -255,10 +271,15 @@ func (gov *ChainGovernor) queryCoinGecko(ctx context.Context) error {
 func (gov *ChainGovernor) queryCoinGeckoChunk(query string) (map[string]interface{}, error) {
 	var result map[string]interface{}
 
-	gov.logger.Debug("executing CoinGecko query", zap.String("query", query))
+	gov.logger.Debug("executing CoinGecko query", zap.String("query", redactCoinGeckoQuery(query)))
 	// #nosec G107 // the URL is hard-coded to the CoinGecko API. See [createCoinGeckoQuery].
 	response, err := http.Get(query) //nolint:noctx // TODO: a context should be added here.
 	if err != nil {
+		// The error quotes the query, which may carry the pro API key.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			urlErr.URL = redactCoinGeckoQuery(urlErr.URL)
+		}
 		return result, fmt.Errorf("failed to query CoinGecko: %w", err)
 	}
 

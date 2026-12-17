@@ -150,3 +150,12 @@ func TestTelemetryRedactsURLs(t *testing.T) {
 	assert.Contains(t, capture.messages[1], `\"https://rpc.example.com/REDACTED\"`)
 	assert.Contains(t, capture.messages[2], `"connecting to https://rpc.example.com/REDACTED"`)
 }
+
+func TestNewLokiCloudLoggerParseErrorOmitsCredentials(t *testing.T) {
+	// syntheticKey stands in for a Loki push credential. It is not a real credential.
+	const syntheticKey = "SYNTHETIClokiKEY0123456789abcdef"
+
+	_, err := NewLokiCloudLogger(context.Background(), zap.NewNop(), "https://12345:"+syntheticKey+"@logs.example.com/loki/api/v1/push/%zz", "wormhole", true, nil)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), syntheticKey)
+}

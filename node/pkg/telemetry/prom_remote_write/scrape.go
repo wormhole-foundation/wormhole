@@ -64,6 +64,8 @@ func ScrapeAndSendLocalMetrics(ctx context.Context, info PromTelemetryInfo, logg
 	// requestURL := fmt.Sprintf("https://%s:%s@%s", info.PromRemoteUser, info.PromRemoteKey, info.PromRemoteURL)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, info.PromRemoteURL, bodyReader)
 	if err != nil {
+		// The remote write URL carries the push credential, so it must not appear in logs.
+		err = common.RedactURLError(err)
 		logger.Error("Could not create request", zap.Error(err))
 		return err
 	}
@@ -75,6 +77,7 @@ func ScrapeAndSendLocalMetrics(ctx context.Context, info PromTelemetryInfo, logg
 	// #nosec G704 -- Prometheus remote write URL from configuration
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
+		err = common.RedactURLError(err)
 		logger.Error("Error creating http request", zap.Error(err))
 		return err
 	}

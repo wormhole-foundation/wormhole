@@ -2,8 +2,10 @@ package common
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -97,4 +99,30 @@ func TestRedactURLsInClientError(t *testing.T) {
 	assert.NotContains(t, got, syntheticKey)
 	assert.Contains(t, got, `"https://rpc.example.com/REDACTED"`)
 	assert.Contains(t, got, "failed to read evm chain id")
+}
+
+func TestRedactURLError(t *testing.T) {
+	assert.NoError(t, RedactURLError(nil))
+
+	plain := errors.New("context deadline exceeded")
+	assert.Equal(t, "context deadline exceeded", RedactURLError(plain).Error())
+
+	// url.Parse quotes the input it rejects.
+	_, parseErr := url.Parse("https://push.example.com/%zz" + syntheticKey) //nolint:staticcheck // The URL is invalid on purpose.
+	require.Error(t, parseErr)
+	got := RedactURLError(parseErr)
+	assert.Same(t, parseErr, got)
+	assert.NotContains(t, got.Error(), syntheticKey)
+	assert.NotContains(t, fmt.Errorf("failed to parse url: %w", got).Error(), syntheticKey)
+
+	// net/http quotes the request URL.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://push.example.com/v1/"+syntheticKey, http.NoBody)
+	require.NoError(t, err)
+	_, clientErr := http.DefaultClient.Do(req) //nolint:bodyclose // The request is canceled, so there is no response body.
+	require.Error(t, clientErr)
+	got = RedactURLError(clientErr)
+	assert.NotContains(t, got.Error(), syntheticKey)
+	assert.Contains(t, got.Error(), `"https://push.example.com/REDACTED"`)
 }

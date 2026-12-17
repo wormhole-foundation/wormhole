@@ -1,6 +1,7 @@
 package common
 
 import (
+	"errors"
 	"net"
 	"net/url"
 	"regexp"
@@ -43,6 +44,17 @@ func RedactURL(rawURL string) string {
 	}
 
 	return u.Scheme + "://" + u.Host + "/" + redactedURLPart
+}
+
+// RedactURLError applies RedactURL, in place, to the URL of the first *url.Error in err's chain
+// and returns err. net/http clients and url.Parse return *url.Error, whose message quotes the full URL.
+// Call it before wrapping err: fmt.Errorf copies the message of the error it wraps.
+func RedactURLError(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		urlErr.URL = RedactURL(urlErr.URL)
+	}
+	return err
 }
 
 // RedactURLs applies RedactURL to every absolute URL embedded in text, such as the message

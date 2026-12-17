@@ -56,7 +56,7 @@ func FetchCurrentGuardianSet(ctx context.Context, rpcURL, coreAddr string) (*com
 func validateRequest(logger *zap.Logger, env common.Environment, perms *Permissions, signerKey *ecdsa.PrivateKey, apiKey string, qr *gossipv1.SignedQueryRequest) (int, *query.QueryRequest, error) {
 	permsForUser, exists := perms.GetUserEntry(apiKey)
 	if !exists {
-		logger.Debug("invalid api key", zap.String("apiKey", apiKey))
+		logger.Debug("invalid api key")
 		invalidQueryRequestReceived.WithLabelValues("invalid_api_key").Inc()
 		return http.StatusForbidden, nil, errors.New("invalid api key")
 	}
