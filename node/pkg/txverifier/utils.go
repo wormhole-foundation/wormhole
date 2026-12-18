@@ -28,9 +28,10 @@ const (
 	// Must be less than CacheMaxSize.
 	CacheDeleteCount = 10
 
-	// Invariant violation messages. There technically only exists two violations.
+	// Invariant violation messages.
 	INVARIANT_NO_DEPOSIT           = "bridge transfer requested for tokens that were never deposited"
 	INVARIANT_INSUFFICIENT_DEPOSIT = "bridge transfer requested for more tokens than were deposited"
+	INVARIANT_DUPLICATE_MSG_ID     = "bridge transfer requested for duplicate message IDs"
 )
 
 type TxBlockHashKey struct {
