@@ -12,7 +12,16 @@ type VAA struct {
 }
 
 // HandleQuorum is called when a VAA reaches quorum. It publishes the VAA to the gossip network and stores it in the database.
+// Governance messages are the exception: no signed VAA is assembled, published or stored for them.
 func (v *VAA) HandleQuorum(sigs []*vaa.Signature, hash string, p *Processor) {
+	if isGovernanceObservation(v) {
+		p.logger.Info("governance message reached quorum, not forming a signed VAA",
+			zap.String("message_id", v.MessageID()),
+			zap.String("digest", hash),
+		)
+		return
+	}
+
 	// Deep copy the observation and add signatures
 	signed := &vaa.VAA{
 		Version:          v.Version,

@@ -651,12 +651,12 @@ func TestConsensus(t *testing.T) {
 			numGuardiansObserve: numGuardians,
 			mustReachQuorum:     true,
 		},
-		{ // Injected governance message
+		{ // Injected governance message: signatures are gossiped, but no signed VAA is formed
 			msg:                   msgGov,
 			govMsg:                msgGovProto,
 			numGuardiansObserve:   0,
 			numGuardiansInjectGov: numGuardians,
-			mustReachQuorum:       true,
+			mustNotReachQuorum:    true,
 		},
 		// TODO add a testcase to test the automatic re-observation requests.
 		// Need to refactor various usage of wall time to a mockable time first. E.g. using https://github.com/benbjohnson/clock

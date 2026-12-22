@@ -26,9 +26,9 @@ ENV DELEGATED_CONFIG=$DELEGATED_CONFIG
 ENV WEB_HOST=$WEB_HOST
 ENV NAMESPACE=$NAMESPACE
 
-# Copy setup script
-COPY scripts/delegated-guardian-set-preset.sh /scripts/delegated-guardian-set-preset.sh
-RUN chmod +x /scripts/delegated-guardian-set-preset.sh
+# Copy setup script and what it needs to sign the governance VAA
+COPY scripts/delegated-guardian-set-preset.sh scripts/sign-devnet-governance-vaa.sh scripts/devnet-consts.json /scripts/
+RUN chmod +x /scripts/delegated-guardian-set-preset.sh /scripts/sign-devnet-governance-vaa.sh
 
 # Create a simple health check
 HEALTHCHECK CMD echo "setup-ready"
