@@ -495,7 +495,7 @@ if num_guardians >= 2 and ci == False:
     local_resource(
         name = "guardian-set-update",
         resource_deps = guardian_resource_deps + ["guardian"],
-        deps = ["scripts/send-vaa.sh", "clients/eth"],
+        deps = ["scripts/send-vaa.sh", "scripts/sign-devnet-governance-vaa.sh", "clients/eth"],
         cmd = './scripts/update-guardian-set.sh %s %s %s' % (num_guardians, webHost, namespace),
         labels = ["guardian"],
         trigger_mode = trigger_mode,
@@ -507,7 +507,12 @@ if require_per_guardian_config:
         ref = "delegated-guardian-setup",
         context = ".",
         dockerfile = "./devnet/delegated-guardian-setup/Dockerfile",
-        only = ["scripts/delegated-guardian-set-preset.sh", "devnet/delegated-guardian-setup/"],
+        only = [
+            "scripts/delegated-guardian-set-preset.sh",
+            "scripts/sign-devnet-governance-vaa.sh",
+            "scripts/devnet-consts.json",
+            "devnet/delegated-guardian-setup/",
+        ],
         build_args = {
             "DELEGATED_CONFIG": encode_json(active_delegated_config),
             "WEB_HOST": "guardian-0.guardian",

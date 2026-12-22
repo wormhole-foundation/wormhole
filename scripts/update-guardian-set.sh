@@ -33,6 +33,7 @@ currentGuardianSetUrl="${guardianPublicWebBaseUrl}/v1/guardianset/current"
 # fetch result and parse json body:
 guardianSet=$(curl ${currentGuardianSetUrl} | jq ".guardianSet")
 currentIndex=$(echo ${guardianSet} | jq ".index")
+guardianAddresses=$(echo ${guardianSet} | jq -c ".addresses")
 currentNumGuardians=$(echo ${guardianSet} | jq ".addresses | length")
 echo "currentIndex: ${currentIndex}"
 echo "currentNumGuardians ${currentNumGuardians}"
@@ -61,40 +62,13 @@ do
   echo "injected governance VAA for guardian-${guardianIndex}"
 done
 
-# wait for the guardians to reach quorum about the new guardian set
-sleep 30 # probably overkill, but some waiting is required.
-
-function get_sequence_from_prototext {
-    path=${1}
-    while IFS= read -r line
-    do
-        parts=($line)
-        if [ ${parts[0]} == "sequence:" ]; then
-            echo "${parts[1]}"
-        fi
-    done < "$path"
+# Guardians don't form signed VAAs for governance messages, so sign it here with the devnet guardian keys.
+echo "signing governance VAA"
+verifyOutput=$(minikube kubectl -- exec -n ${namespace} guardian-0 -c guardiand -- /guardiand admin governance-vaa-verify ${tmpFile} 2>&1) || {
+  echo "ERROR: failed to build the unsigned governance VAA: ${verifyOutput}"
+  exit 1
 }
-sequence=$(get_sequence_from_prototext ${tmpFile})
-echo "got sequence: ${sequence} from ${tmpFile}"
-
-# get vaa
-governanceChain="1"
-governanceAddress="0000000000000000000000000000000000000000000000000000000000000004"
-
-vaaUrl="${guardianPublicWebBaseUrl}/v1/signed_vaa/${governanceChain}/${governanceAddress}/${sequence}"
-echo "going to call to fetch VAA: ${vaaUrl}"
-
-# proto endpoints supply a base64 encoded VAA
-b64Vaa=$(curl ${vaaUrl} | jq ".vaaBytes")
-echo "got bas64 VAA: ${b64Vaa}"
-
-function base64_to_hex {
-    b64Str=${1}
-    echo $b64Str | base64 -d -i | hexdump -v -e '/1 "%02x" '
-}
-
-# transform base54 to hex
-hexVaa=$(base64_to_hex ${b64Vaa})
+hexVaa=$("$(dirname "$0")/sign-devnet-governance-vaa.sh" "${verifyOutput}" "${currentIndex}" "${guardianAddresses}")
 echo "got hex VAA: ${hexVaa}"
 
 # fire off the Golang script in clients/eth:
