@@ -70,6 +70,8 @@ func (acct *Accountant) handleBatch(ctx context.Context, subChan chan *common.Me
 
 	msgs, err := common.ReadFromChannelWithTimeout[*common.MessagePublication](ctx, subChan, acct.submitObservationBatchSize)
 	if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+		// Messages already read have their submit-pending flag set. Nothing will submit them, so clear the flags before returning.
+		acct.clearSubmitPendingFlags(msgs)
 		return fmt.Errorf("failed to read messages from channel for %s: %w", tag, err)
 	}
 
@@ -81,17 +83,22 @@ func (acct *Accountant) handleBatch(ctx context.Context, subChan chan *common.Me
 		return nil
 	}
 
+	// SECURITY/liveness: every early return below drops the batch without submitting it, so the submit-pending flags must be cleared
+	// here. Otherwise the audit skips these transfers forever ("already pending submission") until the process restarts.
 	gs := acct.gst.Get()
 	if gs == nil {
+		acct.clearSubmitPendingFlags(msgs)
 		return fmt.Errorf("failed to get guardian set for %s", tag)
 	}
 
 	guardianIndex, found := gs.KeyIndex(acct.guardianAddr)
 	if !found {
+		acct.clearSubmitPendingFlags(msgs)
 		return fmt.Errorf("failed to get guardian index for %s", tag)
 	}
 
 	if guardianIndex > math.MaxUint32 {
+		acct.clearSubmitPendingFlags(msgs)
 		return fmt.Errorf("guardian index greater than max uint32 %v", guardianIndex)
 	}
 
@@ -280,8 +287,9 @@ func (acct *Accountant) handleCommittedTransfer(msgId string) {
 	pe, exists := acct.pendingTransfers[msgId]
 	if exists {
 		acct.logger.Info("transfer has been committed, publishing it", zap.String("msgId", msgId))
-		acct.publishTransferAlreadyLocked(pe)
-		transfersApproved.Inc()
+		if acct.publishTransferAlreadyLocked(pe) {
+			transfersApproved.Inc()
+		}
 	} else {
 		acct.logger.Debug("transfer has been committed but it is no longer in our map", zap.String("msgId", msgId))
 	}
