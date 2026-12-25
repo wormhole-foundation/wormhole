@@ -80,3 +80,46 @@ test.skip("Grab current guardian set with bad rpc", async () => {
     repairVaaWithCurrentGuardianSet(vaa, provider)
   ).rejects.toThrow();
 });
+
+// Builds a signed VAA body. Each guardian signature is produced with a locally generated key so that the
+// test controls exactly which guardian signed.
+function buildSignedVaa(
+  signers: { wallet: ethers.Wallet; index: number }[],
+  guardianIndexInSignatures: number[] = signers.map((s) => s.index)
+): { vaaHex: string; gs: { index: number; keys: string[]; expiry: number } } {
+  const body = "0x" + "11".repeat(60);
+  const digest = ethers.utils.keccak256(ethers.utils.keccak256(body));
+  const entries = signers.map((signer, i) => {
+    const sig = ethers.utils.splitSignature(signer.wallet._signingKey().signDigest(digest));
+    const sigHex = sig.r.slice(2) + sig.s.slice(2) + (sig.v - 27).toString(16).padStart(2, "0");
+    return guardianIndexInSignatures[i].toString(16).padStart(2, "0") + sigHex;
+  });
+  const header = "01" + "00000000" + entries.length.toString(16).padStart(2, "0");
+  const vaaHex = header + entries.join("") + body.slice(2);
+
+  const keys: string[] = Array.from({ length: 19 }, () => ethers.Wallet.createRandom().address);
+  signers.forEach((s) => {
+    keys[s.index] = s.wallet.address;
+  });
+  return { vaaHex, gs: { index: 0, keys, expiry: 0 } };
+}
+
+test("one guardian signature repeated under the same index does not reach quorum", () => {
+  // Quorum for 19 guardians is 13. A single real signature repeated 13 times must be rejected.
+  const wallet = ethers.Wallet.createRandom();
+  const repeated = Array.from({ length: 13 }, () => ({ wallet, index: 0 }));
+  const { vaaHex, gs } = buildSignedVaa(repeated);
+  expect(() => repairVaa(vaaHex, gs)).toThrow(
+    "There are not enough valid signatures to repair."
+  );
+});
+
+test("13 distinct guardian signatures reach quorum and are repaired", () => {
+  const signers = Array.from({ length: 13 }, (_, i) => ({
+    wallet: ethers.Wallet.createRandom(),
+    index: i,
+  }));
+  const { vaaHex, gs } = buildSignedVaa(signers);
+  const repaired = repairVaa(vaaHex, gs);
+  expect(repaired.slice(10, 12)).toBe("0d");
+});

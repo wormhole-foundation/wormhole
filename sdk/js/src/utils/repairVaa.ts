@@ -55,9 +55,15 @@ export function repairVaa(
   const digest = keccak256(parsedVaa.hash).toString("hex");
 
   var validSignatures: GuardianSignature[] = [];
+  // Each guardian may only count once toward quorum. Without this, one valid signature
+  // repeated under the same index would be counted many times.
+  const countedIndexes = new Set<number>();
 
   // take each signature, check if valid against hash & current guardian set
   parsedVaa.guardianSignatures.forEach((signature) => {
+    if (countedIndexes.has(signature.index)) {
+      return;
+    }
     try {
       const vaaGuardianPublicKey = ethers.utils.recoverAddress(
         hex(digest),
@@ -68,6 +74,7 @@ export function repairVaa(
 
       if (currentGuardianPublicKey === vaaGuardianPublicKey) {
         validSignatures.push(signature);
+        countedIndexes.add(signature.index);
       }
     } catch (_) {}
   });
