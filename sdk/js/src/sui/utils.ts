@@ -53,12 +53,20 @@ export const getEmitterAddressAndSequenceFromResponseSui = (
   response: SuiTransactionBlockResponse
 ): { emitterAddress: string; sequence: string } => {
   const wormholeMessageEventType = `${originalCoreBridgePackageId}::publish_message::WormholeMessage`;
-  const event = response.events?.find((e) =>
+  const matches = (response.events ?? []).filter((e) =>
     isSameType(e.type, wormholeMessageEventType)
   );
-  if (event === undefined) {
+  if (matches.length === 0) {
     throw new Error(`${wormholeMessageEventType} event type not found`);
   }
+  // Returning one of several events would silently pick a message the caller did not ask about.
+  // Fail instead, so the caller can select the right transaction or event.
+  if (matches.length > 1) {
+    throw new Error(
+      `expected one ${wormholeMessageEventType} event, found ${matches.length}`
+    );
+  }
+  const event = matches[0];
 
   const { sender, sequence } = event.parsedJson || {};
   if (sender === undefined || sequence === undefined) {
