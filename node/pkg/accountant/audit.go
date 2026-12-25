@@ -127,6 +127,14 @@ func (pe *pendingEntry) makeAuditKey() string {
 	return fmt.Sprintf("%d-%s", pe.msg.EmitterChain, strings.TrimPrefix(pe.msg.TxIDString(), "0x"))
 }
 
+// isSameTransfer reports whether a local pending entry is the transfer identified by a contract key.
+// A tx can carry several transfers, so the tx hash alone does not identify one.
+func isSameTransfer(pe *pendingEntry, key TransferKey) bool {
+	return uint16(pe.msg.EmitterChain) == key.EmitterChain &&
+		pe.msg.EmitterAddress == key.EmitterAddress &&
+		pe.msg.Sequence == key.Sequence
+}
+
 // hasGuardianSigned checks if a guardian has signed based on the signatures bitmask.
 // The signatures field is a u128 represented as a decimal string where each bit
 // corresponds to a guardian index.
@@ -255,6 +263,9 @@ func (acct *Accountant) performAudit(ctx context.Context, knownPendingTransferMa
 		zap.Int("totalPending", len(pendingTransfers)),
 		zap.String("contract", contract))
 
+	// handled records the local transfers that phase 1 resolved against the contract's pending list. Phase 2 must skip them.
+	handled := make(map[string]bool)
+
 	// SECURITY: knownPendingTransferMap contains only transfers that are verified through the normal message processing pipeline. Transfers returned by
 	// the contract's all_pending_transfers query are untrusted external data. We must ONLY resubmit
 	// observations for transfers present in knownPendingTransferMap. For transfers the contract
@@ -268,28 +279,35 @@ func (acct *Accountant) performAudit(ctx context.Context, knownPendingTransferMa
 				continue
 			}
 
-			// We haven't signed - build key to check our local map
+			// We haven't signed - build key to check our local map. The key is the tx, which may carry several transfers,
+			// so the match below must also compare the exact transfer (emitter and sequence).
 			key := fmt.Sprintf("%d-%s", data.EmitterChain,
 				strings.TrimPrefix(hex.EncodeToString(data.TxHash), "0x"))
 
-			if entries, exists := knownPendingTransferMap[key]; exists {
-				for _, pe := range entries {
-					// We already do a nil check in `createAuditMap`, but we'll do the same here
-					if pe == nil {
-						continue
-					}
-
-					// We have it locally but haven't submitted successfully - resubmit
-					if acct.submitObservation(ctx, pe, true) {
-						auditErrors.Inc()
-						acct.logger.Error("contract reported we have not signed a pending transfer, resubmitting", zap.String("msgId", pe.msgId))
-					} else {
-						acct.logger.Info("contract reported we have not signed a pending transfer but it is already pending submission, skipping", zap.String("msgId", pe.msgId))
-					}
+			matched := false
+			for _, pe := range knownPendingTransferMap[key] {
+				// We already do a nil check in `createAuditMap`, but we'll do the same here
+				if pe == nil || !isSameTransfer(pe, pt.Key) {
+					continue
 				}
-				delete(knownPendingTransferMap, key)
-			} else {
-				// We don't have it locally - request reobservation
+				matched = true
+
+				if handled[pe.msgId] {
+					continue
+				}
+				handled[pe.msgId] = true
+
+				// We have it locally but haven't submitted successfully - resubmit
+				if acct.submitObservation(ctx, pe, true) {
+					auditErrors.Inc()
+					acct.logger.Error("contract reported we have not signed a pending transfer, resubmitting", zap.String("msgId", pe.msgId))
+				} else {
+					acct.logger.Info("contract reported we have not signed a pending transfer but it is already pending submission, skipping", zap.String("msgId", pe.msgId))
+				}
+			}
+
+			if !matched {
+				// We don't have this exact transfer locally (even if we hold a sibling from the same tx) - request reobservation of the tx
 				acct.handleMissingObservation(MissingObservation{
 					ChainId: data.EmitterChain,
 					TxHash:  data.TxHash,
@@ -298,12 +316,7 @@ func (acct *Accountant) performAudit(ctx context.Context, knownPendingTransferMa
 		}
 	}
 
-	if len(knownPendingTransferMap) == 0 {
-		acct.logger.Debug("exiting performAudit with no known pending transfers left")
-		return
-	}
-
-	// Anything still in knownPendingTransferMap is something WE have but the CONTRACT doesn't know about as pending.
+	// Anything in knownPendingTransferMap that phase 1 did not handle is something WE have but the CONTRACT doesn't know about as pending.
 	// It could be committed (need to publish) or unknown (need to resubmit).
 	// Query the status to find out.
 	var keys []TransferKey
@@ -311,13 +324,18 @@ func (acct *Accountant) performAudit(ctx context.Context, knownPendingTransferMa
 	for _, entries := range knownPendingTransferMap {
 		for _, pe := range entries {
 			// We already do a nil check in `createAuditMap`, but we'll do the same here
-			if pe == nil {
+			if pe == nil || handled[pe.msgId] {
 				continue
 			}
 
 			keys = append(keys, TransferKey{EmitterChain: uint16(pe.msg.EmitterChain), EmitterAddress: pe.msg.EmitterAddress, Sequence: pe.msg.Sequence})
 			localTransfers = append(localTransfers, pe)
 		}
+	}
+
+	if len(localTransfers) == 0 {
+		acct.logger.Debug("exiting performAudit with no known pending transfers left")
+		return
 	}
 	transferDetails, err := acct.queryBatchTransferStatus(keys, wormchainConn, contract)
 	if err != nil {

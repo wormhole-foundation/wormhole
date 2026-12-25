@@ -62,4 +62,9 @@ var (
 			Name: "global_accountant_channel_submit_timeouts",
 			Help: "Total number of channel submit timeouts during audit",
 		})
+	channelFullPublishFailures = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "global_accountant_channel_full_publish_failures",
+			Help: "Total number of approved transfers that could not be published because the publish channel was full; they are retried by the audit",
+		})
 )

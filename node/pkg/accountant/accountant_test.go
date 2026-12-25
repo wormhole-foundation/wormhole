@@ -900,10 +900,11 @@ func TestPerformAuditResubmitsUnsignedTransfer(t *testing.T) {
 	// Verify: entry should have been submitted to subChan
 	assert.Equal(t, 1, len(acct.subChan), "expected 1 message in subChan")
 
-	// Verify: entry should have been removed from tmpMap because phase 1 found it
-	// in the contract's pending list and we hadn't signed it, so it was deleted
-	// from tmpMap after being resubmitted.
-	assert.Equal(t, 0, len(tmpMap), "expected tmpMap to be empty")
+	// Verify: phase 1 handled the entry (the contract reports it pending and unsigned), so phase 2
+	// must not query its status again.
+	for _, q := range wormchainConn.queries {
+		assert.NotContains(t, q, "batch_transfer_status", "expected no phase 2 status query for a phase 1 resolved transfer")
+	}
 
 	// Verify: submitPending flag should be set
 	assert.True(t, pe.submitPending(), "expected submitPending to be true")

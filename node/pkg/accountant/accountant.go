@@ -371,18 +371,24 @@ func (acct *Accountant) SubmitObservation(msg *common.MessagePublication) (bool,
 	return !enforceFlag, nil
 }
 
-// publishTransferAlreadyLocked publishes a pending transfer to the accountant channel and deletes it from the pending map. It assumes the caller holds the lock.
-func (acct *Accountant) publishTransferAlreadyLocked(pe *pendingEntry) {
+// publishTransferAlreadyLocked publishes an approved pending transfer to the accountant channel and, on success, deletes it from the pending map.
+// It returns false if the channel was full. In that case the entry is kept, so the audit can publish it on a later interval (the audit sees the
+// transfer as committed on the contract and republishes it). Deleting it here would drop an approved transfer that nothing would retry.
+// It assumes the caller holds the lock.
+func (acct *Accountant) publishTransferAlreadyLocked(pe *pendingEntry) bool {
 	if pe.enforceFlag {
 		select {
 		case acct.msgChan <- pe.msg:
 			acct.logger.Debug("published transfer to channel", zap.String("msgId", pe.msgId))
 		default:
-			acct.logger.Error("unable to publish transfer because the channel is full", zap.String("msgId", pe.msgId))
+			channelFullPublishFailures.Inc()
+			acct.logger.Error("unable to publish approved transfer because the channel is full, keeping it for the next audit", zap.String("msgId", pe.msgId))
+			return false
 		}
 	}
 
 	acct.deletePendingTransferAlreadyLocked(pe.msgId)
+	return true
 }
 
 // addPendingTransferAlreadyLocked adds a pending transfer to both the map and the database. It assumes the caller holds the lock.
