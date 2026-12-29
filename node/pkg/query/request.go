@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"strings"
 
@@ -115,6 +116,33 @@ type EthCallData struct {
 }
 
 const EvmContractAddressLength = 20
+
+// MaxBlockIdLength is the maximum length of a block id (or block id hint) string.
+// A block id is a hex string starting with "0x": either a block number or a
+// 32 byte block hash (64 hex characters), so 66 characters is the longest valid value.
+const MaxBlockIdLength = 66
+
+// MaxFinalityLength is the maximum length of a finality string ("finalized").
+const MaxFinalityLength = 9
+
+// readBytes reads exactly length bytes from reader. The length comes from the
+// wire, so it is validated before allocating: it may not exceed maxLen, nor the
+// number of bytes remaining in the message. Without this check a crafted
+// request could claim a multi-gigabyte length and force a huge allocation
+// before any validation runs.
+func readBytes(reader *bytes.Reader, length uint32, maxLen uint32) ([]byte, error) {
+	if length > maxLen {
+		return nil, fmt.Errorf("length %d exceeds maximum %d", length, maxLen)
+	}
+	if uint64(length) > uint64(reader.Len()) {
+		return nil, fmt.Errorf("length %d exceeds remaining bytes %d", length, reader.Len())
+	}
+	buf := make([]byte, length)
+	if _, err := io.ReadFull(reader, buf); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
 
 ////////////////////////////////// Solana Queries ////////////////////////////////////////////////
 
@@ -403,10 +431,14 @@ func (perChainQuery *PerChainQueryRequest) UnmarshalFromReader(reader *bytes.Rea
 		return err
 	}
 
-	// Skip the query length.
+	// The query length is only used to facilitate on-chain parsing, but sanity
+	// check it against the bytes actually present in the message.
 	var queryLength uint32
 	if err := binary.Read(reader, binary.BigEndian, &queryLength); err != nil {
 		return fmt.Errorf("failed to read query length: %w", err)
+	}
+	if uint64(queryLength) > uint64(reader.Len()) {
+		return fmt.Errorf("query length %d exceeds remaining bytes %d", queryLength, reader.Len())
 	}
 
 	switch queryType {
@@ -577,11 +609,11 @@ func (ecd *EthCallQueryRequest) UnmarshalFromReader(reader *bytes.Reader) error 
 		return fmt.Errorf("failed to read block id len: %w", err)
 	}
 
-	blockId := make([]byte, blockIdLen)
-	if n, err := reader.Read(blockId[:]); err != nil || n != int(blockIdLen) {
-		return fmt.Errorf("failed to read block id [%d]: %w", n, err)
+	blockId, err := readBytes(reader, blockIdLen, MaxBlockIdLength)
+	if err != nil {
+		return fmt.Errorf("failed to read block id: %w", err)
 	}
-	ecd.BlockId = string(blockId[:])
+	ecd.BlockId = string(blockId)
 
 	numCallData := uint8(0)
 	if err := binary.Read(reader, binary.BigEndian, &numCallData); err != nil {
@@ -598,14 +630,16 @@ func (ecd *EthCallQueryRequest) UnmarshalFromReader(reader *bytes.Reader) error 
 		if err := binary.Read(reader, binary.BigEndian, &dataLen); err != nil {
 			return fmt.Errorf("failed to read call Data len: %w", err)
 		}
-		data := make([]byte, dataLen)
-		if n, err := reader.Read(data[:]); err != nil || n != int(dataLen) {
-			return fmt.Errorf("failed to read call data [%d]: %w", n, err)
+		// Call data has no protocol-level maximum, but readBytes still rejects
+		// lengths larger than the message itself before allocating.
+		data, err := readBytes(reader, dataLen, math.MaxUint32)
+		if err != nil {
+			return fmt.Errorf("failed to read call data: %w", err)
 		}
 
 		callData := &EthCallData{
 			To:   to[:],
-			Data: data[:],
+			Data: data,
 		}
 
 		ecd.CallData = append(ecd.CallData, callData)
@@ -616,7 +650,7 @@ func (ecd *EthCallQueryRequest) UnmarshalFromReader(reader *bytes.Reader) error 
 
 // Validate does basic validation on an EVM eth_call query.
 func (ecd *EthCallQueryRequest) Validate() error {
-	if len(ecd.BlockId) > math.MaxUint32 {
+	if len(ecd.BlockId) > MaxBlockIdLength {
 		return fmt.Errorf("block id too long")
 	}
 	if !strings.HasPrefix(ecd.BlockId, "0x") {
@@ -718,22 +752,22 @@ func (ecd *EthCallByTimestampQueryRequest) UnmarshalFromReader(reader *bytes.Rea
 		return fmt.Errorf("failed to read target block id hint len: %w", err)
 	}
 
-	targetBlockIdHint := make([]byte, blockIdHintLen)
-	if n, err := reader.Read(targetBlockIdHint[:]); err != nil || n != int(blockIdHintLen) {
-		return fmt.Errorf("failed to read target block id hint [%d]: %w", n, err)
+	targetBlockIdHint, err := readBytes(reader, blockIdHintLen, MaxBlockIdLength)
+	if err != nil {
+		return fmt.Errorf("failed to read target block id hint: %w", err)
 	}
-	ecd.TargetBlockIdHint = string(targetBlockIdHint[:])
+	ecd.TargetBlockIdHint = string(targetBlockIdHint)
 
 	blockIdHintLen = uint32(0)
 	if err := binary.Read(reader, binary.BigEndian, &blockIdHintLen); err != nil {
 		return fmt.Errorf("failed to read following block id hint len: %w", err)
 	}
 
-	followingBlockIdHint := make([]byte, blockIdHintLen)
-	if n, err := reader.Read(followingBlockIdHint[:]); err != nil || n != int(blockIdHintLen) {
-		return fmt.Errorf("failed to read following block id hint [%d]: %w", n, err)
+	followingBlockIdHint, err := readBytes(reader, blockIdHintLen, MaxBlockIdLength)
+	if err != nil {
+		return fmt.Errorf("failed to read following block id hint: %w", err)
 	}
-	ecd.FollowingBlockIdHint = string(followingBlockIdHint[:])
+	ecd.FollowingBlockIdHint = string(followingBlockIdHint)
 
 	numCallData := uint8(0)
 	if err := binary.Read(reader, binary.BigEndian, &numCallData); err != nil {
@@ -750,14 +784,16 @@ func (ecd *EthCallByTimestampQueryRequest) UnmarshalFromReader(reader *bytes.Rea
 		if err := binary.Read(reader, binary.BigEndian, &dataLen); err != nil {
 			return fmt.Errorf("failed to read call Data len: %w", err)
 		}
-		data := make([]byte, dataLen)
-		if n, err := reader.Read(data[:]); err != nil || n != int(dataLen) {
-			return fmt.Errorf("failed to read call data [%d]: %w", n, err)
+		// Call data has no protocol-level maximum, but readBytes still rejects
+		// lengths larger than the message itself before allocating.
+		data, err := readBytes(reader, dataLen, math.MaxUint32)
+		if err != nil {
+			return fmt.Errorf("failed to read call data: %w", err)
 		}
 
 		callData := &EthCallData{
 			To:   to[:],
-			Data: data[:],
+			Data: data,
 		}
 
 		ecd.CallData = append(ecd.CallData, callData)
@@ -771,7 +807,7 @@ func (ecd *EthCallByTimestampQueryRequest) Validate() error {
 	if ecd.TargetTimestamp == 0 {
 		return fmt.Errorf("target timestamp may not be zero")
 	}
-	if len(ecd.TargetBlockIdHint) > math.MaxUint32 {
+	if len(ecd.TargetBlockIdHint) > MaxBlockIdLength {
 		return fmt.Errorf("target block id hint too long")
 	}
 	if (ecd.TargetBlockIdHint == "") != (ecd.FollowingBlockIdHint == "") {
@@ -780,7 +816,7 @@ func (ecd *EthCallByTimestampQueryRequest) Validate() error {
 	if ecd.TargetBlockIdHint != "" && !strings.HasPrefix(ecd.TargetBlockIdHint, "0x") {
 		return fmt.Errorf("target block id must be a hex number or hash starting with 0x")
 	}
-	if len(ecd.FollowingBlockIdHint) > math.MaxUint32 {
+	if len(ecd.FollowingBlockIdHint) > MaxBlockIdLength {
 		return fmt.Errorf("following block id hint too long")
 	}
 	if ecd.FollowingBlockIdHint != "" && !strings.HasPrefix(ecd.FollowingBlockIdHint, "0x") {
@@ -882,22 +918,22 @@ func (ecd *EthCallWithFinalityQueryRequest) UnmarshalFromReader(reader *bytes.Re
 		return fmt.Errorf("failed to read target block id len: %w", err)
 	}
 
-	blockId := make([]byte, blockIdLen)
-	if n, err := reader.Read(blockId[:]); err != nil || n != int(blockIdLen) {
-		return fmt.Errorf("failed to read target block id [%d]: %w", n, err)
+	blockId, err := readBytes(reader, blockIdLen, MaxBlockIdLength)
+	if err != nil {
+		return fmt.Errorf("failed to read target block id: %w", err)
 	}
-	ecd.BlockId = string(blockId[:])
+	ecd.BlockId = string(blockId)
 
 	finalityLen := uint32(0)
 	if err := binary.Read(reader, binary.BigEndian, &finalityLen); err != nil {
 		return fmt.Errorf("failed to read finality len: %w", err)
 	}
 
-	finality := make([]byte, finalityLen)
-	if n, err := reader.Read(finality[:]); err != nil || n != int(finalityLen) {
-		return fmt.Errorf("failed to read finality [%d]: %w", n, err)
+	finality, err := readBytes(reader, finalityLen, MaxFinalityLength)
+	if err != nil {
+		return fmt.Errorf("failed to read finality: %w", err)
 	}
-	ecd.Finality = string(finality[:])
+	ecd.Finality = string(finality)
 
 	numCallData := uint8(0)
 	if err := binary.Read(reader, binary.BigEndian, &numCallData); err != nil {
@@ -914,14 +950,16 @@ func (ecd *EthCallWithFinalityQueryRequest) UnmarshalFromReader(reader *bytes.Re
 		if err := binary.Read(reader, binary.BigEndian, &dataLen); err != nil {
 			return fmt.Errorf("failed to read call Data len: %w", err)
 		}
-		data := make([]byte, dataLen)
-		if n, err := reader.Read(data[:]); err != nil || n != int(dataLen) {
-			return fmt.Errorf("failed to read call data [%d]: %w", n, err)
+		// Call data has no protocol-level maximum, but readBytes still rejects
+		// lengths larger than the message itself before allocating.
+		data, err := readBytes(reader, dataLen, math.MaxUint32)
+		if err != nil {
+			return fmt.Errorf("failed to read call data: %w", err)
 		}
 
 		callData := &EthCallData{
 			To:   to[:],
-			Data: data[:],
+			Data: data,
 		}
 
 		ecd.CallData = append(ecd.CallData, callData)
@@ -932,7 +970,7 @@ func (ecd *EthCallWithFinalityQueryRequest) UnmarshalFromReader(reader *bytes.Re
 
 // Validate does basic validation on an EVM eth_call_with_finality query.
 func (ecd *EthCallWithFinalityQueryRequest) Validate() error {
-	if len(ecd.BlockId) > math.MaxUint32 {
+	if len(ecd.BlockId) > MaxBlockIdLength {
 		return fmt.Errorf("block id too long")
 	}
 	if ecd.BlockId == "" {
@@ -941,7 +979,7 @@ func (ecd *EthCallWithFinalityQueryRequest) Validate() error {
 	if !strings.HasPrefix(ecd.BlockId, "0x") {
 		return fmt.Errorf("block id must be a hex number or hash starting with 0x")
 	}
-	if len(ecd.Finality) > math.MaxUint32 {
+	if len(ecd.Finality) > MaxFinalityLength {
 		return fmt.Errorf("finality too long")
 	}
 	if ecd.Finality == "" {
@@ -1048,9 +1086,9 @@ func (saq *SolanaAccountQueryRequest) UnmarshalFromReader(reader *bytes.Reader) 
 		return fmt.Errorf("commitment string is too long, may not be more than %d characters", SolanaMaxCommitmentLength)
 	}
 
-	commitment := make([]byte, length)
-	if n, err := reader.Read(commitment[:]); err != nil || n != int(length) {
-		return fmt.Errorf("failed to read commitment [%d]: %w", n, err)
+	commitment, err := readBytes(reader, length, SolanaMaxCommitmentLength)
+	if err != nil {
+		return fmt.Errorf("failed to read commitment: %w", err)
 	}
 	saq.Commitment = string(commitment)
 
@@ -1069,6 +1107,9 @@ func (saq *SolanaAccountQueryRequest) UnmarshalFromReader(reader *bytes.Reader) 
 	numAccounts := uint8(0)
 	if err := binary.Read(reader, binary.BigEndian, &numAccounts); err != nil {
 		return fmt.Errorf("failed to read number of account entries: %w", err)
+	}
+	if int(numAccounts) > SolanaMaxAccountsPerQuery {
+		return fmt.Errorf("too many account entries, may not be more than %d", SolanaMaxAccountsPerQuery)
 	}
 
 	for count := 0; count < int(numAccounts); count++ {
@@ -1185,9 +1226,9 @@ func (spda *SolanaPdaQueryRequest) UnmarshalFromReader(reader *bytes.Reader) err
 		return fmt.Errorf("commitment string is too long, may not be more than %d characters", SolanaMaxCommitmentLength)
 	}
 
-	commitment := make([]byte, length)
-	if n, err := reader.Read(commitment[:]); err != nil || n != int(length) {
-		return fmt.Errorf("failed to read commitment [%d]: %w", n, err)
+	commitment, err := readBytes(reader, length, SolanaMaxCommitmentLength)
+	if err != nil {
+		return fmt.Errorf("failed to read commitment: %w", err)
 	}
 	spda.Commitment = string(commitment)
 
@@ -1207,6 +1248,9 @@ func (spda *SolanaPdaQueryRequest) UnmarshalFromReader(reader *bytes.Reader) err
 	if err := binary.Read(reader, binary.BigEndian, &numPDAs); err != nil {
 		return fmt.Errorf("failed to read number of PDAs: %w", err)
 	}
+	if int(numPDAs) > SolanaMaxAccountsPerQuery {
+		return fmt.Errorf("too many PDA entries, may not be more than %d", SolanaMaxAccountsPerQuery)
+	}
 
 	for count := 0; count < int(numPDAs); count++ {
 		programAddress := [SolanaPublicKeyLength]byte{}
@@ -1219,15 +1263,18 @@ func (spda *SolanaPdaQueryRequest) UnmarshalFromReader(reader *bytes.Reader) err
 		if err := binary.Read(reader, binary.BigEndian, &numSeeds); err != nil {
 			return fmt.Errorf("failed to read number of seeds: %w", err)
 		}
+		if int(numSeeds) > SolanaMaxSeeds {
+			return fmt.Errorf("PDA contains too many seeds, may not be more than %d", SolanaMaxSeeds)
+		}
 
 		for count := 0; count < int(numSeeds); count++ {
 			seedLen := uint32(0)
 			if err := binary.Read(reader, binary.BigEndian, &seedLen); err != nil {
 				return fmt.Errorf("failed to read call Data len: %w", err)
 			}
-			seed := make([]byte, seedLen)
-			if n, err := reader.Read(seed[:]); err != nil || n != int(seedLen) {
-				return fmt.Errorf("failed to read seed [%d]: %w", n, err)
+			seed, err := readBytes(reader, seedLen, SolanaMaxSeedLen)
+			if err != nil {
+				return fmt.Errorf("failed to read seed: %w", err)
 			}
 
 			pda.Seeds = append(pda.Seeds, seed)

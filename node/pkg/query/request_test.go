@@ -1,8 +1,11 @@
 package query
 
 import (
+	"bytes"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -860,4 +863,89 @@ func TestPostSignedQueryRequestShouldFailIfNoOneIsListening(t *testing.T) {
 
 	var signedQueryReqSendC chan<- *gossipv1.SignedQueryRequest
 	assert.Error(t, PostSignedQueryRequest(signedQueryReqSendC, signedQueryRequest))
+}
+
+// Regression tests for unbounded length-prefixed allocations during unmarshal:
+// a crafted request claiming a huge length must be rejected before allocating.
+
+func writeU32(buf *bytes.Buffer, v uint32) {
+	_ = binary.Write(buf, binary.BigEndian, v)
+}
+
+func TestEthCallUnmarshalRejectsHugeBlockIdLen(t *testing.T) {
+	buf := new(bytes.Buffer)
+	writeU32(buf, math.MaxUint32)
+	q := EthCallQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds maximum")
+}
+
+func TestEthCallUnmarshalRejectsHugeCallDataLen(t *testing.T) {
+	buf := new(bytes.Buffer)
+	writeU32(buf, 3)
+	buf.WriteString("0x1")
+	buf.WriteByte(1)              // one call data entry
+	buf.Write(make([]byte, 20))   // To
+	writeU32(buf, math.MaxUint32) // dataLen far beyond the message
+	q := EthCallQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds remaining bytes")
+}
+
+func TestEthCallByTimestampUnmarshalRejectsHugeHintLen(t *testing.T) {
+	buf := new(bytes.Buffer)
+	_ = binary.Write(buf, binary.BigEndian, uint64(1697216322000000))
+	writeU32(buf, math.MaxUint32)
+	q := EthCallByTimestampQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds maximum")
+}
+
+func TestEthCallWithFinalityUnmarshalRejectsHugeFinalityLen(t *testing.T) {
+	buf := new(bytes.Buffer)
+	writeU32(buf, 3)
+	buf.WriteString("0x1")
+	writeU32(buf, math.MaxUint32)
+	q := EthCallWithFinalityQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds maximum")
+}
+
+func TestSolanaPdaUnmarshalRejectsHugeSeedLen(t *testing.T) {
+	buf := new(bytes.Buffer)
+	writeU32(buf, uint32(len("finalized")))
+	buf.WriteString("finalized")
+	_ = binary.Write(buf, binary.BigEndian, uint64(0)) // MinContextSlot
+	_ = binary.Write(buf, binary.BigEndian, uint64(0)) // DataSliceOffset
+	_ = binary.Write(buf, binary.BigEndian, uint64(0)) // DataSliceLength
+	buf.WriteByte(1)                                   // one PDA
+	buf.Write(make([]byte, SolanaPublicKeyLength))     // program address
+	buf.WriteByte(1)                                   // one seed
+	writeU32(buf, math.MaxUint32)                      // seedLen
+	q := SolanaPdaQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds maximum")
+}
+
+func TestSolanaUnmarshalRejectsTooManyEntries(t *testing.T) {
+	buf := new(bytes.Buffer)
+	writeU32(buf, uint32(len("finalized")))
+	buf.WriteString("finalized")
+	_ = binary.Write(buf, binary.BigEndian, uint64(0))
+	_ = binary.Write(buf, binary.BigEndian, uint64(0))
+	_ = binary.Write(buf, binary.BigEndian, uint64(0))
+	buf.WriteByte(SolanaMaxAccountsPerQuery + 1)
+	q := SolanaAccountQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "too many account entries")
+}
+
+func TestPerChainUnmarshalRejectsOversizedQueryLength(t *testing.T) {
+	buf := new(bytes.Buffer)
+	_ = binary.Write(buf, binary.BigEndian, vaa.ChainIDEthereum)
+	buf.WriteByte(byte(EthCallQueryRequestType))
+	writeU32(buf, math.MaxUint32) // queryLength beyond the message
+	q := PerChainQueryRequest{}
+	err := q.Unmarshal(buf.Bytes())
+	require.ErrorContains(t, err, "exceeds remaining bytes")
 }
